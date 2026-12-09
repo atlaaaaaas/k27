@@ -32,7 +32,9 @@ Settings are saved to `config/k27.json`.
 
 ## Compatibility notes
 
-k27 has no OneClient API dependency. Its mixin configuration is optional and injections use `defaultRequire: 0` so a missing target method does not prevent the client from starting. This reduces hard conflicts with clients that modify Minecraft classes, but cannot guarantee compatibility with every OneClient build or other mods that replace the same methods. Test in the target OneClient instance.
+This source package is configured for **Legacy Fabric + Yarn build 604**. It is not yet a verified OneClient/Ornithe build. OneClient's runtime in the supplied `latest.log` exposes a different Minecraft class namespace, so the three original mixin targets are not found there; that is why the mod appears in the list but its editor shortcut and indicators do not run.
+
+The metadata version expansion has been corrected so the built mod reports `0.1.0` rather than the literal `${version}`. This does not by itself port the mixins to OneClient. Do not treat a successful compile under Legacy Fabric as proof of OneClient compatibility.
 
 
 ## 1.8.9 compile fix
