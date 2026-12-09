@@ -33,3 +33,9 @@ Settings are saved to `config/k27.json`.
 ## Compatibility notes
 
 k27 has no OneClient API dependency. Its mixin configuration is optional and injections use `defaultRequire: 0` so a missing target method does not prevent the client from starting. This reduces hard conflicts with clients that modify Minecraft classes, but cannot guarantee compatibility with every OneClient build or other mods that replace the same methods. Test in the target OneClient instance.
+
+
+## 1.8.9 compile fix
+- `Mc.isCritical` now uses only fields available in the configured Legacy Fabric 1.8.9 mappings.
+- The previous draft referenced `isOnLadder()`, `isInWater()`, and `isRiding()`, which are not present under the selected Yarn names and caused `compileJava` to fail.
+- Critical-hit detection currently uses falling + airborne as a conservative compatibility check. In rare cases (such as climbing or swimming while falling), the indicator may classify a hit as critical when vanilla would not.

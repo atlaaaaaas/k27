@@ -52,6 +52,16 @@ public final class Mc {
      * (실명 효과 예외는 생략 - 필요하면 hasStatusEffect(BLINDNESS) 조건 추가)
      */
     public static boolean isCritical(PlayerEntity p) {
-        return p.fallDistance > 0.0F && !p.onGround && !p.isOnLadder() && !p.isInWater() && !p.isRiding();
+        /*
+         * Legacy Fabric 1.8.9 Yarn build.604 does not expose the newer
+         * isOnLadder/isInWater/isRiding names used by the previous draft.
+         * Keep this check on fields that exist in the 1.8.9 mappings.
+         *
+         * This is intentionally the conservative, compile-safe core of the
+         * vanilla critical-hit condition. It can classify a falling hit as
+         * critical in edge cases (e.g. while climbing/in water), but avoids
+         * calling mapping-specific methods that are absent in this target.
+         */
+        return p.fallDistance > 0.0F && !p.onGround;
     }
 }
