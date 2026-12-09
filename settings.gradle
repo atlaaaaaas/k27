@@ -1,10 +1,12 @@
 pluginManagement {
     repositories {
-        maven { url = "https://maven.fabricmc.net/" }
-        maven { url = "https://maven.legacyfabric.net/" }
+        maven { url = 'https://maven.ornithemc.net/releases' }
+        maven { url = 'https://maven.ornithemc.net/snapshots' }
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.legacyfabric.net/' }
         gradlePluginPortal()
         mavenCentral()
     }
 }
 
-rootProject.name = "k27"
+rootProject.name = 'k27'

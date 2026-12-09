@@ -2,10 +2,13 @@
   "required": false,
   "package": "dev.k27.mixin",
   "compatibilityLevel": "JAVA_8",
+  "refmap": "k27.refmap.json",
   "client": [
     "MinecraftClientMixin",
     "InGameHudMixin",
     "ClientPlayerInteractionManagerMixin"
   ],
-  "injectors": { "defaultRequire": 0 }
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

@@ -3,7 +3,7 @@
   "id": "k27",
   "version": "${version}",
   "name": "k27",
-  "description": "osu!mania-style hit indicator: dealt/taken hits scroll along a customizable bar.",
+  "description": "osu!mania-style hit indicators for OneClient / Ornithe 1.8.9.",
   "environment": "client",
   "entrypoints": {
     "client": [ "dev.k27.K27Mod" ]
