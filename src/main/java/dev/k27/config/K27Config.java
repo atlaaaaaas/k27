@@ -15,7 +15,8 @@ import java.util.List;
 public class K27Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    public int openKey = Keyboard.KEY_RSHIFT;
+    public int openKey = Keyboard.KEY_CAPITAL;
+    public boolean requireShift = true;
     /** 스윙 후 서버가 데미지를 인정할 때까지 기다리는 최대 틱 (핑이 높으면 늘리기) */
     public int confirmTimeoutTicks = 8;
     public List<Indicator> indicators = new ArrayList<Indicator>();
@@ -29,7 +30,15 @@ public class K27Config {
             Path p = path();
             if (Files.exists(p)) {
                 K27Config c = GSON.fromJson(new String(Files.readAllBytes(p), StandardCharsets.UTF_8), K27Config.class);
-                if (c != null && c.indicators != null) return c;
+                if (c != null && c.indicators != null) {
+                    // Migrate the former default (right Shift) to Shift + Caps Lock.
+                    if (c.openKey == Keyboard.KEY_RSHIFT) {
+                        c.openKey = Keyboard.KEY_CAPITAL;
+                        c.requireShift = true;
+                        c.save();
+                    }
+                    return c;
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();

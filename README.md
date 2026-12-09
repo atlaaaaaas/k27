@@ -1,9 +1,35 @@
-# k27 (1.8.9 / Legacy Fabric)
+# k27 — Minecraft 1.8.9 (Legacy Fabric)
 
-## 설치
-Legacy Fabric 로더(1.8.9) 프로필의 `mods/` 에 k27 jar 를 넣기.
+Client-side osu!mania-style hit indicators with an in-game GUI editor.
 
-## 사용
-- 게임 중 오른쪽 Shift: 에디터 / ESC: 닫기
-- 표시되는 건 서버가 인정한 힛만. 크리티컬로 때린 힛은 Crit color 로 표시
-- 설정 파일: config/k27.json
+## Build
+
+Requirements: JDK 21 and Gradle 9.2.1 (the project targets Java 8 bytecode).
+
+```bash
+gradle clean build
+```
+
+The distributable mod jar is `build/libs/k27-0.1.0.jar` (do not use the `-sources.jar`).
+GitHub Actions runs the same build on pushes, pull requests, and manual dispatch; download the `k27-minecraft-1.8.9` artifact from the workflow run.
+
+## Runtime
+
+- Minecraft: **1.8.9**
+- Fabric Loader: **0.20.1**
+- Yarn: **1.8.9+build.604**
+- Fabric API: not required by this source tree
+- Java runtime: use the Java version required by your Legacy Fabric 1.8.9 instance; the mod itself is compiled to Java 8 bytecode.
+
+## Controls
+
+- **Left Shift + Caps Lock**: open the k27 editor while in a world.
+- **Escape**: close the editor.
+- Drag an indicator to move it; use arrow keys to nudge it (hold Shift for 10 px).
+- In the right panel, click the left/right side of a row to decrease/increase or cycle its value.
+
+Settings are saved to `config/k27.json`.
+
+## Compatibility notes
+
+k27 has no OneClient API dependency. Its mixin configuration is optional and injections use `defaultRequire: 0` so a missing target method does not prevent the client from starting. This reduces hard conflicts with clients that modify Minecraft classes, but cannot guarantee compatibility with every OneClient build or other mods that replace the same methods. Test in the target OneClient instance.

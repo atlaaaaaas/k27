@@ -19,7 +19,9 @@ public class MinecraftClientMixin {
     private void k27$tick(CallbackInfo ci) {
         HitTracker.onTick();
         if (K27Mod.config == null) return;
-        boolean down = Keyboard.isKeyDown(K27Mod.config.openKey);
+        boolean shiftDown = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
+        boolean down = Keyboard.isKeyDown(K27Mod.config.openKey)
+                && (!K27Mod.config.requireShift || shiftDown);
         if (down && !k27$wasDown && Mc.inWorld() && Mc.noScreen()) {
             Mc.open(new EditorScreen());
         }

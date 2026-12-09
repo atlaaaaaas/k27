@@ -1,5 +1,5 @@
 {
-  "required": true,
+  "required": false,
   "package": "dev.k27.mixin",
   "compatibilityLevel": "JAVA_8",
   "client": [
@@ -7,5 +7,5 @@
     "InGameHudMixin",
     "ClientPlayerInteractionManagerMixin"
   ],
-  "injectors": { "defaultRequire": 1 }
+  "injectors": { "defaultRequire": 0 }
 }

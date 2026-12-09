@@ -120,7 +120,7 @@ public class EditorScreen extends Screen {
         y += 11;
         for (Prop p : globals) { drawRow(px, y, p, selected, my); y += ROW_H; }
 
-        Gfx.text("drag: move | arrows: nudge (Shift=10) | ESC: close", 6, height - 12, 0x99FFFFFF);
+        Gfx.text("Shift+Caps Lock: editor | drag: move | arrows: nudge (Shift=10) | ESC: close", 6, height - 12, 0x99FFFFFF);
     }
 
     private void drawRow(int px, int y, Prop p, Indicator ind, int my) {

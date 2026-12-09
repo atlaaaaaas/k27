@@ -52,6 +52,6 @@ public final class Mc {
      * (실명 효과 예외는 생략 - 필요하면 hasStatusEffect(BLINDNESS) 조건 추가)
      */
     public static boolean isCritical(PlayerEntity p) {
-        return p.fallDistance > 0.0F && !p.onGround && !p.isClimbing() && !p.isTouchingWater() && p.vehicle == null;
+        return p.fallDistance > 0.0F && !p.onGround && !p.isOnLadder() && !p.isInWater() && !p.isRiding();
     }
 }
