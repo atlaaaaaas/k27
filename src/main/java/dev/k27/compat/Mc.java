@@ -17,7 +17,25 @@ public final class Mc {
 
     public static TextRenderer font() { return get().textRenderer; }
 
-    public static void open(Screen s) { get().openScreen(s); }
+    private static java.lang.reflect.Method openMethod;
+
+    /** 화면 열기. 메서드 이름 대신 "Screen 하나를 받는 void 메서드"를 찾아 호출 (매핑 이름과 무관하게 동작) */
+    public static void open(Screen s) {
+        try {
+            if (openMethod == null) {
+                for (java.lang.reflect.Method m : MinecraftClient.class.getDeclaredMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    if (p.length == 1 && p[0] == Screen.class && m.getReturnType() == void.class) {
+                        if (openMethod == null || m.getName().equals("setScreen")) openMethod = m;
+                    }
+                }
+                if (openMethod != null) openMethod.setAccessible(true);
+            }
+            if (openMethod != null) openMethod.invoke(get(), s);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 
     public static boolean inWorld() { return get().world != null && get().player != null; }
 
