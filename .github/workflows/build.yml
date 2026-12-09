@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '9.2.1'
       - name: Build k27
-        run: gradle clean build --no-daemon
+        run: gradle clean build --no-daemon --stacktrace
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
         with:
