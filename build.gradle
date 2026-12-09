@@ -1,0 +1,27 @@
+// Legacy Fabric (1.8.9) 용. Gradle 설정은 버전에 가장 민감하므로
+// 안 맞으면 legacy-fabric/fabric-example-mod 템플릿의 build.gradle 로 교체하고 src/ 만 옮기세요.
+plugins {
+    id 'legacy-looming' version '1.6-SNAPSHOT'
+}
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+repositories {
+    maven { url = 'https://maven.legacyfabric.net/' }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings legacyfabric.yarn(project.minecraft_version, project.yarn_build)
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 8 }
+java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }

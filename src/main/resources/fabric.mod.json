@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "k27",
+  "version": "${version}",
+  "name": "k27",
+  "description": "osu!mania-style hit indicator: dealt/taken hits scroll along a customizable bar.",
+  "environment": "client",
+  "entrypoints": { "client": [ "dev.k27.K27Mod" ] },
+  "mixins": [ "k27.mixins.json" ],
+  "depends": { "fabricloader": ">=0.14.0", "minecraft": "1.8.9" }
+}
