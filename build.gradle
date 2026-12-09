@@ -11,9 +11,12 @@ base {
 }
 
 dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings(legacy.yarn(project.minecraft_version, project.yarn_build))
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    minecraft "com.mojang:minecraft:1.8.9"
+    mappings "net.legacyfabric:yarn:1.8.9+build.604:v2"
+    modImplementation "net.fabricmc:fabric-loader:0.20.1"
+
+    // Legacy-Fabric API
+    modImplementation net.legacyfabric.legacy-fabric-api:legacy-fabric-api:1.13.5+1.8.9
 }
 
 processResources {
