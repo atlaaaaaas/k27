@@ -1,26 +1,40 @@
 plugins {
-    id 'legacy-looming' version '1.6-SNAPSHOT'
+	id "net.fabricmc.fabric-loom-remap" version "${loom_version}"
+	id "legacy-looming" version "${loom_version}" // Version must be the same as fabric-loom's
 }
 
 version = project.mod_version
 group = project.maven_group
-base { archivesName = project.archives_base_name }
 
-repositories {
-    maven { url = 'https://maven.legacyfabric.net/' }
+base {
+	archivesName = project.archives_base_name
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    def yarnCls = project.hasProperty('yarn_classifier') ? project.yarn_classifier : ':v2'
-    mappings "net.legacyfabric:yarn:${project.minecraft_version}+build.${project.yarn_build}${yarnCls}"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings(legacy.yarn(project.minecraft_version, project.yarn_build))
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand 'version': project.version }
+	inputs.property "version", project.version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": inputs.properties.version
+	}
 }
 
-tasks.withType(JavaCompile).configureEach { options.release = 8 }
-java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = "UTF-8"
+
+	if (JavaVersion.current().isJava9Compatible()) {
+		it.options.release = 8
+	}
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_1_8
+	targetCompatibility = JavaVersion.VERSION_1_8
+}
