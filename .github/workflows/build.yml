@@ -10,27 +10,14 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.8
-      - name: Find Legacy Fabric yarn build for 1.8.9
-        run: |
-          BASE=https://maven.legacyfabric.net/net/legacyfabric/yarn
-          curl -fsS "$BASE/maven-metadata.xml" -o meta.xml
-          VER=$(grep -o '<version>1\.8\.9+build\.[0-9]*</version>' meta.xml | sed -E 's/<[^>]+>//g' | sort -V | tail -1)
-          echo "yarn version: $VER"
-          if [ -z "$VER" ]; then echo "no 1.8.9 yarn found; latest listed:"; grep -o '<version>[^<]*' meta.xml | tail -20; exit 1; fi
-          CLS=""
-          for c in v2 mergedv2; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/$VER/yarn-$VER-$c.jar")
-            echo "classifier $c -> HTTP $code"
-            if [ "$code" = "200" ]; then CLS=":$c"; break; fi
-          done
-          echo "YARN_BUILD=${VER#*build.}" >> "$GITHUB_ENV"
-          echo "YARN_CLS=$CLS" >> "$GITHUB_ENV"
-      - run: gradle build --no-daemon -Pyarn_build=$YARN_BUILD "-Pyarn_classifier=$YARN_CLS"
+          gradle-version: 9.4.0
+      - run: gradle build --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: k27-jar
-          path: build/libs/*.jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
