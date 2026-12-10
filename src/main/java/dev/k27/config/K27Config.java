@@ -19,6 +19,11 @@ public class K27Config {
     public boolean requireShift = true;
     /** 스윙 후 서버가 데미지를 인정할 때까지 기다리는 최대 틱 (핑이 높으면 늘리기) */
     public int confirmTimeoutTicks = 8;
+    /** 전체 HUD 표시 스위치 (끄면 힛 추적은 계속하되 아무것도 그리지 않음) */
+    public boolean hudEnabled = true;
+    /** 에디터에서 드래그할 때 화면 가장자리/중앙/다른 레인에 스냅 */
+    public boolean snap = true;
+    public static final int MAX_LANES = 8;
     public List<Indicator> indicators = new ArrayList<Indicator>();
 
     private static Path path() {
@@ -31,6 +36,7 @@ public class K27Config {
             if (Files.exists(p)) {
                 K27Config c = GSON.fromJson(new String(Files.readAllBytes(p), StandardCharsets.UTF_8), K27Config.class);
                 if (c != null && c.indicators != null) {
+                    c.sanitize();
                     // Migrate the former default (right Shift) to Shift + Caps Lock.
                     if (c.openKey == Keyboard.KEY_RSHIFT) {
                         c.openKey = Keyboard.KEY_CAPITAL;
@@ -54,10 +60,41 @@ public class K27Config {
         dealt.name = "Dealt"; dealt.source = Indicator.Source.DEALT; dealt.x = 20; dealt.y = 90;
         dealt.labelMode = Indicator.LabelMode.DELTA; dealt.ruler = true;
         Indicator taken = new Indicator();
-        taken.name = "Taken"; taken.source = Indicator.Source.TAKEN; taken.x = 20; taken.y = 130;
+        taken.name = "Taken"; taken.source = Indicator.Source.TAKEN; taken.x = 20; taken.y = 120;
         taken.labelMode = Indicator.LabelMode.DELTA;
         c.indicators.add(dealt);
         c.indicators.add(taken);
+        return c;
+    }
+
+    /** 잘못된 값 보정 */
+    public void sanitize() {
+        if (indicators == null) indicators = new ArrayList<Indicator>();
+        for (int k = indicators.size() - 1; k >= 0; k--) {
+            if (indicators.get(k) == null) indicators.remove(k); else indicators.get(k).sanitize();
+        }
+        while (indicators.size() > MAX_LANES) indicators.remove(indicators.size() - 1);
+        confirmTimeoutTicks = Math.max(2, Math.min(40, confirmTimeoutTicks));
+        if (openKey <= 0) openKey = Keyboard.KEY_CAPITAL;
+    }
+
+    public String toJson() { return GSON.toJson(this); }
+
+    /** 에디터 실행취소용 스냅샷 복원 (실패하면 null) */
+    public static K27Config fromJson(String json) {
+        try {
+            K27Config c = GSON.fromJson(json, K27Config.class);
+            if (c != null) { c.sanitize(); return c; }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    /** 레인 복제 */
+    public static Indicator copyOf(Indicator i) {
+        Indicator c = GSON.fromJson(GSON.toJson(i), Indicator.class);
+        c.sanitize();
         return c;
     }
 

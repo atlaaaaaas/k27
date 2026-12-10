@@ -47,6 +47,9 @@ public final class Mc {
 
     public static int hurtTime(LivingEntity e) { return e.hurtTime; }
 
+    /** 공격하는 순간 스프린트 중인지 (1.8.9 에서 스프린트 힛은 넉백이 +1 붙음) */
+    public static boolean isSprinting(PlayerEntity p) { return p.isSprinting(); }
+
     /**
      * 바닐라 1.8.9 크리티컬 조건: 낙하 중 + 공중 + 사다리/물/탈것 아님.
      * (실명 효과 예외는 생략 - 필요하면 hasStatusEffect(BLINDNESS) 조건 추가)

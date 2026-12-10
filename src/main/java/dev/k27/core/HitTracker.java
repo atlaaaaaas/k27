@@ -29,12 +29,12 @@ public final class HitTracker {
 
     private static final class Pending {
         final LivingEntity target;
-        final boolean critical;
+        final boolean critical, sprint;
         final long startTick;
         int lastHurt;
 
-        Pending(LivingEntity t, boolean crit, long st) {
-            this.target = t; this.critical = crit; this.startTick = st;
+        Pending(LivingEntity t, boolean crit, boolean sprint, long st) {
+            this.target = t; this.critical = crit; this.sprint = sprint; this.startTick = st;
             this.lastHurt = Mc.hurtTime(t);
         }
     }
@@ -51,7 +51,7 @@ public final class HitTracker {
     /** 플레이어가 엔티티를 공격할 때 (공격 처리 직전 상태로 크리티컬 판정) */
     public static void onAttack(PlayerEntity player, Entity target) {
         if (!(target instanceof LivingEntity) || K27Mod.config == null) return;
-        pending.add(new Pending((LivingEntity) target, Mc.isCritical(player), tick));
+        pending.add(new Pending((LivingEntity) target, Mc.isCritical(player), Mc.isSprinting(player), tick));
     }
 
     /** 매 클라이언트 틱 끝 */
@@ -73,7 +73,7 @@ public final class HitTracker {
             if (confirmed.contains(p.target)) { it.remove(); continue; } // 한 번의 데미지에 스윙 여러 개가 겹친 경우 하나만 인정
             int th = Mc.hurtTime(p.target);
             if (th > p.lastHurt) {
-                Note n = new Note(Note.Type.DEALT, p.critical);
+                Note n = new Note(Note.Type.DEALT, p.critical, p.sprint);
                 n.latencyTicks = (int) (tick - p.startTick);
                 dispatch(n);
                 confirmed.add(p.target);
