@@ -31,16 +31,23 @@ public final class HitTracker {
         final LivingEntity target;
         final boolean critical, sprint;
         final long startTick;
+        final double dist;
         int lastHurt;
 
-        Pending(LivingEntity t, boolean crit, boolean sprint, long st) {
-            this.target = t; this.critical = crit; this.sprint = sprint; this.startTick = st;
+        Pending(LivingEntity t, boolean crit, boolean sprint, long st, double dist) {
+            this.target = t; this.critical = crit; this.sprint = sprint; this.startTick = st; this.dist = dist;
             this.lastHurt = Mc.hurtTime(t);
         }
     }
 
-    /** 노트를 모든 인디케이터에 전달 (에디터 데모에서도 사용) */
+    /** 실제 힛: 레인에 전달하고 트레이드 게이지 계산에도 반영 */
     public static void dispatch(Note n) {
+        dispatchVisual(n);
+        TradeTracker.onHit(n);
+    }
+
+    /** 레인에만 표시 (트레이드 계산에는 반영하지 않음) - 에디터 데모용 */
+    public static void dispatchVisual(Note n) {
         n.spawnNanos = System.nanoTime();
         n.spawnTick = tick;
         K27Config c = K27Mod.config;
@@ -51,18 +58,23 @@ public final class HitTracker {
     /** 플레이어가 엔티티를 공격할 때 (공격 처리 직전 상태로 크리티컬 판정) */
     public static void onAttack(PlayerEntity player, Entity target) {
         if (!(target instanceof LivingEntity) || K27Mod.config == null) return;
-        pending.add(new Pending((LivingEntity) target, Mc.isCritical(player), Mc.isSprinting(player), tick));
+        pending.add(new Pending((LivingEntity) target, Mc.isCritical(player), Mc.isSprinting(player), tick, Mc.dist(player, target)));
     }
 
     /** 매 클라이언트 틱 끝 */
     public static void onTick() {
         tick++;
         K27Config c = K27Mod.config;
-        if (c == null || !Mc.inWorld()) { pending.clear(); lastHurt = 0; return; }
+        if (c == null || !Mc.inWorld()) { pending.clear(); lastHurt = 0; TradeTracker.reset(); SpacingTracker.reset(); return; }
 
         // 받은 힛
         int h = Mc.hurtTime(Mc.player());
-        if (h > lastHurt) dispatch(new Note(Note.Type.TAKEN, false));
+        if (h > lastHurt) {
+            Note t = new Note(Note.Type.TAKEN, false);
+            t.kb = Mc.hSpeed(Mc.player());
+            t.dist = SpacingTracker.onTaken();
+            dispatch(t);
+        }
         lastHurt = h;
 
         // 때린 힛: 서버 인정 확인
@@ -75,6 +87,10 @@ public final class HitTracker {
             if (th > p.lastHurt) {
                 Note n = new Note(Note.Type.DEALT, p.critical, p.sprint);
                 n.latencyTicks = (int) (tick - p.startTick);
+                n.kb = Mc.hSpeed(p.target);
+                n.swingTick = p.startTick;
+                n.dist = p.dist;
+                SpacingTracker.setOpponent(p.target);
                 dispatch(n);
                 confirmed.add(p.target);
                 it.remove();
@@ -84,5 +100,9 @@ public final class HitTracker {
                 p.lastHurt = th;
             }
         }
+
+        SpacingTracker.onTick();
+        TradeTracker.onTick(tick);
+        if (!TradeTracker.inFight) SpacingTracker.reset();
     }
 }

@@ -24,6 +24,11 @@ public class K27Config {
     /** 에디터에서 드래그할 때 화면 가장자리/중앙/다른 레인에 스냅 */
     public boolean snap = true;
     public static final int MAX_LANES = 8;
+    /** 트레이드 게이지를 한 번이라도 기본 추가했는지 (지운 뒤 다시 생기지 않게) */
+    public boolean tradeGaugeAdded = false;
+    /** 설정 마이그레이션 번호 (구버전 파일에는 없으므로 0) */
+    public int configRev = 0;
+    public static final int CURRENT_REV = 1;
     public List<Indicator> indicators = new ArrayList<Indicator>();
 
     private static Path path() {
@@ -37,6 +42,22 @@ public class K27Config {
                 K27Config c = GSON.fromJson(new String(Files.readAllBytes(p), StandardCharsets.UTF_8), K27Config.class);
                 if (c != null && c.indicators != null) {
                     c.sanitize();
+                    // rev 1: 이전 버전이 자동으로 넣던 "6초 후 숨김"을 기본(항상 표시)으로 되돌림
+                    if (c.configRev < 1) {
+                        for (Indicator i : c.indicators) {
+                            if (i.kind == Indicator.Kind.TRADE && i.idleHideSec == 6) i.idleHideSec = 0;
+                        }
+                        c.configRev = CURRENT_REV;
+                        c.save();
+                    }
+                    // 이전 버전 설정에는 트레이드 게이지가 없으므로 한 번만 추가
+                    if (!c.tradeGaugeAdded) {
+                        boolean has = false;
+                        for (Indicator i : c.indicators) if (i.kind == Indicator.Kind.TRADE) has = true;
+                        if (!has && c.indicators.size() < MAX_LANES) c.indicators.add(newGauge());
+                        c.tradeGaugeAdded = true;
+                        c.save();
+                    }
                     // Migrate the former default (right Shift) to Shift + Caps Lock.
                     if (c.openKey == Keyboard.KEY_RSHIFT) {
                         c.openKey = Keyboard.KEY_CAPITAL;
@@ -64,7 +85,20 @@ public class K27Config {
         taken.labelMode = Indicator.LabelMode.DELTA;
         c.indicators.add(dealt);
         c.indicators.add(taken);
+        c.indicators.add(newGauge());
+        c.tradeGaugeAdded = true;
+        c.configRev = CURRENT_REV;
         return c;
+    }
+
+    /** 트레이드 우세 게이지 기본값 */
+    public static Indicator newGauge() {
+        Indicator g = new Indicator();
+        g.kind = Indicator.Kind.TRADE;
+        g.name = "Trade";
+        g.x = 20; g.y = 160;
+        g.idleHideSec = 0; // 항상 표시 (교전 중이 아니면 중앙에 머묾)
+        return g;
     }
 
     /** 잘못된 값 보정 */

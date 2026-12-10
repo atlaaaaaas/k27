@@ -7,6 +7,8 @@ import java.util.List;
 
 /** 인디케이터 바 1개 (osu!mania 의 레인 1개에 해당). 설정값 + 런타임 노트 목록. */
 public class Indicator {
+    /** LANE: 힛이 흐르는 레인 / TRADE: 트레이드 우세 게이지 (같은 편집/스타일 기능을 공유) */
+    public enum Kind { LANE, TRADE }
     public enum Source { DEALT, TAKEN, BOTH }
     /** 노트가 바 시작점에서 출발해 이동하는 방향 */
     public enum Direction { RIGHT, LEFT, DOWN, UP }
@@ -20,6 +22,7 @@ public class Indicator {
     public enum Anchor { TOP_LEFT, TOP_CENTER, TOP_RIGHT, MIDDLE_LEFT, CENTER, MIDDLE_RIGHT, BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT }
 
     public String name = "Lane";
+    public Kind kind = Kind.LANE;
     public boolean enabled = true;
     public Source source = Source.BOTH;
     public Direction direction = Direction.RIGHT;
@@ -55,11 +58,35 @@ public class Indicator {
 
     /** 바 위에 틱 눈금(0t, 5t, 10t ...) 표시 */
     public boolean ruler = false;
+    /** 지난 힛 간격 통계로 "다음 힛이 들어올 구간"을 바 위에 음영으로 표시 (LANE) */
+    public boolean predictBand = false;
+
+    // ---- TRADE 게이지 설정
+    /** 빠른/느린 힛율 평균 시간(ms) - 모멘텀 = 빠른 흐름 - 느린 흐름 */
+    public int tradeFastMs = 1500, tradeSlowMs = 5000;
+    /** 이 틱 동안 힛이 없으면 교전 종료로 보고 콤보 통계 초기화 */
+    public int tradeResetTicks = 30;
+    /** 콤보 지속 가능성을 계산하는 데 필요한 최소 힛 간격 표본 수 */
+    public int tradeMinSamples = 3;
+    /** 반응 속도(%): 높을수록 모멘텀(민감), 낮을수록 콤보 지속 가능성(안정) 비중 */
+    public int tradeReactionPct = 50;
+    /** 넉백 세기가 각 힛의 가중치에 미치는 정도(%), 0 = 무시 */
+    public int tradeKbPct = 30;
+    public boolean tradeShowProb = true, tradeShowArrow = true;
+    /** 지연 보정: 내 콤보 리듬은 서버 확인 시각 대신 스윙 시각으로 재고, 예측 구간을 핑만큼 앞당겨 "클릭 타이밍"으로 표시 */
+    public boolean tradeLatencyComp = true;
+    /** 위치/거리 반영 비중(%): 누가 압박(전진/밀어냄)하는지 + 힛의 리치. 0 = 무시 */
+    public int tradeSpacingPct = 25;
+    /** 상대와의 거리를 게이지 옆에 표시 */
+    public boolean tradeShowDist = false;
     public int rulerEveryTicks = 5;
 
     public transient List<Entry> entries = new ArrayList<Entry>();
     public transient long lastTick = -1;
     public transient long lastHitNanos = 0;
+    /** TRADE 게이지의 화면 표시용 보간값 */
+    public transient float shownGauge;
+    public transient long shownNanos;
     /** layout() 이 계산한 화면상 좌상단 좌표 */
     public transient float rx, ry;
 
@@ -108,6 +135,8 @@ public class Indicator {
     /** 손상/구버전 설정 보정 (enum 이 null 이 되는 경우 등) */
     public void sanitize() {
         if (name == null) name = "Lane";
+        if (kind == null) kind = Kind.LANE;
+        if (kind == Kind.TRADE) direction = Direction.RIGHT;
         if (name.length() > 16) name = name.substring(0, 16);
         if (source == null) source = Source.BOTH;
         if (direction == null) direction = Direction.RIGHT;
@@ -126,13 +155,27 @@ public class Indicator {
         idleHideSec = clamp(idleHideSec, 0, 30);
         rulerEveryTicks = clamp(rulerEveryTicks, 1, 20);
         scalePct = clamp(scalePct, 50, 300);
+        tradeFastMs = clamp(tradeFastMs, 500, 5000);
+        tradeSlowMs = clamp(tradeSlowMs, 1000, 20000);
+        if (tradeSlowMs <= tradeFastMs) tradeSlowMs = tradeFastMs * 2;
+        tradeResetTicks = clamp(tradeResetTicks, 10, 100);
+        tradeMinSamples = clamp(tradeMinSamples, 2, 5);
+        tradeReactionPct = clamp(tradeReactionPct, 0, 100);
+        tradeKbPct = clamp(tradeKbPct, 0, 60);
+        tradeSpacingPct = clamp(tradeSpacingPct, 0, 50);
     }
 
+    public static final int TRADE_TEXT_W = 64;
+
     public boolean horizontal() { return direction == Direction.RIGHT || direction == Direction.LEFT; }
-    public int w() { return horizontal() ? length : thickness; }
+    /** 바 자체의 가로 크기 */
+    public int barW() { return horizontal() ? length : thickness; }
+    /** 편집/배치 기준 가로 크기 (TRADE 는 오른쪽 글자 영역 포함) */
+    public int w() { return kind == Kind.TRADE ? barW() + (tradeShowDist ? 96 : TRADE_TEXT_W) : barW(); }
     public int h() { return horizontal() ? thickness : length; }
 
     public void accept(Note n) {
+        if (kind == Kind.TRADE) return;
         if (source == Source.DEALT && n.type != Note.Type.DEALT) return;
         if (source == Source.TAKEN && n.type != Note.Type.TAKEN) return;
         int delta = lastTick < 0 ? -1 : (int) (n.spawnTick - lastTick);

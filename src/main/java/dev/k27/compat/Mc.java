@@ -3,6 +3,7 @@ package dev.k27.compat;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 
@@ -46,6 +47,35 @@ public final class Mc {
     public static LivingEntity player() { return get().player; }
 
     public static int hurtTime(LivingEntity e) { return e.hurtTime; }
+
+    public static double x(Entity e) { return e.x; }
+    public static double z(Entity e) { return e.z; }
+    public static boolean alive(Entity e) { return e.isAlive(); }
+
+    /** 두 엔티티 사이 3D 거리 (블록) */
+    public static double dist(Entity a, Entity b) {
+        double dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** 내 주변 maxDist 블록 안의 가장 가까운 다른 플레이어 (없으면 null) */
+    public static Entity nearestPlayer(double maxDist) {
+        Entity me = get().player;
+        if (me == null || get().world == null) return null;
+        Entity best = null;
+        double bd = maxDist;
+        for (Object o : get().world.playerEntities) {
+            if (!(o instanceof Entity) || o == me) continue;
+            Entity e = (Entity) o;
+            if (!e.isAlive()) continue;
+            double d = dist(me, e);
+            if (d < bd) { bd = d; best = e; }
+        }
+        return best;
+    }
+
+    /** 수평 속도 (블록/틱). 힛 직후의 값은 넉백 세기를 근사함 */
+    public static double hSpeed(Entity e) { return Math.sqrt(e.velocityX * e.velocityX + e.velocityZ * e.velocityZ); }
 
     /** 공격하는 순간 스프린트 중인지 (1.8.9 에서 스프린트 힛은 넉백이 +1 붙음) */
     public static boolean isSprinting(PlayerEntity p) { return p.isSprinting(); }

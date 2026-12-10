@@ -13,6 +13,12 @@ public class Note {
     public long spawnTick;
     /** DEALT 만: 스윙 → 서버 인정까지 걸린 틱 (없으면 -1) */
     public int latencyTicks = -1;
+    /** 힛 순간 수평 속도(블록/틱). 넉백 세기의 근사치 (TAKEN: 내 속도, DEALT: 상대 속도, 모르면 -1) */
+    public double kb = -1;
+    /** DEALT 만: 스윙(공격 입력)이 일어난 클라이언트 틱 (모르면 -1) */
+    public long swingTick = -1;
+    /** 힛 순간 상대와의 거리(블록). 모르면 -1 (DEALT: 스윙 시점, TAKEN: 받은 시점) */
+    public double dist = -1;
 
     public Note(Type type, boolean critical) {
         this(type, critical, false);

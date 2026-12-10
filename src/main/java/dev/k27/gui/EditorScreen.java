@@ -5,6 +5,7 @@ import dev.k27.compat.Mc;
 import dev.k27.config.K27Config;
 import dev.k27.core.HitTracker;
 import dev.k27.core.Note;
+import dev.k27.core.TradeTracker;
 import dev.k27.indicator.Indicator;
 import dev.k27.render.Gfx;
 import net.minecraft.client.gui.screen.Screen;
@@ -53,6 +54,8 @@ public class EditorScreen extends Screen {
     };
 
     private enum Kind { HEADER, NORMAL, COLOR, TEXT, ACTION }
+    /** 이 행이 어느 종류의 항목(레인/트레이드 게이지)에 표시되는지 */
+    private enum Target { BOTH, LANE, TRADE }
     private enum Edit { NONE, NAME, LABEL, DEALT, CRIT, SPRINT, TAKEN, BAR }
 
     private static final class Prop {
@@ -63,6 +66,9 @@ public class EditorScreen extends Screen {
         final Function<Indicator, String> get;
         final BiConsumer<Indicator, Integer> adj;
         final ToIntFunction<Indicator> color;
+        Target tgt = Target.BOTH;
+
+        Prop only(Target t) { this.tgt = t; return this; }
 
         Prop(int page, String name, String tip, Kind kind, Edit edit, Function<Indicator, String> get,
              BiConsumer<Indicator, Integer> adj, ToIntFunction<Indicator> color) {
@@ -86,33 +92,38 @@ public class EditorScreen extends Screen {
 
     public EditorScreen() {
         // ================= Layout =================
-        header(0, "Lane");
-        text(0, "Name", Edit.NAME, "Lane name (shown only in this editor)", i -> i.name);
-        row(0, "Enabled", "Show or hide this lane", i -> i.enabled ? "ON" : "OFF", (i, d) -> i.enabled = !i.enabled);
+        header(0, "General");
+        text(0, "Name", Edit.NAME, "Name (shown only in this editor)", i -> i.name);
+        row(0, "Enabled", "Show or hide this item", i -> i.enabled ? "ON" : "OFF", (i, d) -> i.enabled = !i.enabled);
         header(0, "Position");
-        row(0, "Anchor", "Screen point the offset is measured from - keeps the lane in place when GUI scale changes",
+        row(0, "Anchor", "Screen point the offset is measured from - keeps it in place when GUI scale changes",
             i -> i.anchor.name(), (i, d) -> changeAnchor(i, d));
         row(0, "X offset", "Horizontal offset from the anchor (Shift = x10)", i -> "" + i.x, (i, d) -> i.x += d);
         row(0, "Y offset", "Vertical offset from the anchor (Shift = x10)", i -> "" + i.y, (i, d) -> i.y += d);
         header(0, "Size");
         row(0, "Length", "Bar length in GUI pixels", i -> "" + i.length, (i, d) -> i.length = clamp(i.length + d * 10, 20, 600));
         row(0, "Thickness", "Bar thickness (XP_BAR looks best at 5)", i -> "" + i.thickness, (i, d) -> i.thickness = clamp(i.thickness + d, 3, 80));
-        row(0, "Note size", "Length of one note along the travel direction", i -> "" + i.noteSize, (i, d) -> i.noteSize = clamp(i.noteSize + d, 1, 40));
-        row(0, "Scale", "Scales the whole lane (bar, notes, labels)", i -> i.scalePct + "%", (i, d) -> i.scalePct = clamp(i.scalePct + d * 10, 50, 300));
+        row(0, "Note size", "Length of one note along the travel direction", i -> "" + i.noteSize, (i, d) -> i.noteSize = clamp(i.noteSize + d, 1, 40))
+            .only(Target.LANE);
+        row(0, "Scale", "Scales everything (bar, notes, labels)", i -> i.scalePct + "%", (i, d) -> i.scalePct = clamp(i.scalePct + d * 10, 50, 300));
         header(0, "Behavior");
-        row(0, "Source", "Which hits appear: DEALT, TAKEN or BOTH", i -> i.source.name(), (i, d) -> i.source = cycle(i.source, d));
-        row(0, "Direction", "Direction notes travel from the start of the bar", i -> i.direction.name(), (i, d) -> i.direction = cycle(i.direction, d));
-        row(0, "Scroll ms", "Time a note needs to cross the whole bar (Shift = x10)", i -> "" + i.scrollMs, (i, d) -> i.scrollMs = clamp(i.scrollMs + d * 100, 200, 5000));
-        row(0, "Idle hide", "Hide the bar N seconds after the last hit (OFF = always visible)",
+        row(0, "Source", "Which hits appear: DEALT, TAKEN or BOTH", i -> i.source.name(), (i, d) -> i.source = cycle(i.source, d))
+            .only(Target.LANE);
+        row(0, "Direction", "Direction notes travel from the start of the bar", i -> i.direction.name(), (i, d) -> i.direction = cycle(i.direction, d))
+            .only(Target.LANE);
+        row(0, "Scroll ms", "Time a note needs to cross the whole bar (Shift = x10)", i -> "" + i.scrollMs, (i, d) -> i.scrollMs = clamp(i.scrollMs + d * 100, 200, 5000))
+            .only(Target.LANE);
+        row(0, "Idle hide", "Hide after N seconds without hits (OFF = always visible)",
             i -> i.idleHideSec == 0 ? "OFF" : i.idleHideSec + "s", (i, d) -> i.idleHideSec = clamp(i.idleHideSec + d, 0, 30));
 
         // ================= Style =================
         header(1, "Look");
         row(1, "Style", "XP_BAR: Minecraft XP bar  |  CLASSIC: flat bar  |  ONECONFIG: rounded translucent",
             i -> i.style.name(), (i, d) -> i.style = cycle(i.style, d));
-        row(1, "Opacity", "Opacity of the whole lane", i -> i.opacity + "%", (i, d) -> i.opacity = clamp(i.opacity + d * 10, 10, 100));
+        row(1, "Opacity", "Opacity of the whole item", i -> i.opacity + "%", (i, d) -> i.opacity = clamp(i.opacity + d * 10, 10, 100));
         row(1, "Corner radius", "Corner rounding (ONECONFIG only)", i -> "" + i.cornerRadius, (i, d) -> i.cornerRadius = clamp(i.cornerRadius + d, 0, 8));
-        row(1, "Fade out", "Notes fade out near the end of the bar", i -> i.fadeOut ? "ON" : "OFF", (i, d) -> i.fadeOut = !i.fadeOut);
+        row(1, "Fade out", "Notes fade out near the end of the bar", i -> i.fadeOut ? "ON" : "OFF", (i, d) -> i.fadeOut = !i.fadeOut)
+            .only(Target.LANE);
         color(1, "Bar color", Edit.BAR, "Bar background color (CLASSIC / ONECONFIG)", i -> i.barColor & 0xFFFFFF,
             (i, d) -> i.barColor = (i.barColor & 0xFF000000) | nextFrom(BAR_PALETTE, i.barColor & 0xFFFFFF, d));
         row(1, "Bar alpha", "Bar background transparency (CLASSIC / ONECONFIG)", i -> Math.round((i.barColor >>> 24) * 100f / 255f) + "%",
@@ -120,34 +131,73 @@ public class EditorScreen extends Screen {
                 int pct = clamp(Math.round((i.barColor >>> 24) * 100f / 255f) + d * 5, 0, 100);
                 i.barColor = (Math.round(pct * 255f / 100f) << 24) | (i.barColor & 0xFFFFFF);
             });
-        header(1, "Note colors");
+        header(1, "Note colors").only(Target.LANE);
         color(1, "Dealt color", Edit.DEALT, "Color of hits you land", i -> i.dealtColor & 0xFFFFFF,
-            (i, d) -> i.dealtColor = 0xFF000000 | nextFrom(PALETTE, i.dealtColor & 0xFFFFFF, d));
+            (i, d) -> i.dealtColor = 0xFF000000 | nextFrom(PALETTE, i.dealtColor & 0xFFFFFF, d)).only(Target.LANE);
         color(1, "Crit color", Edit.CRIT, "Color of critical hits you land", i -> i.critColor & 0xFFFFFF,
-            (i, d) -> i.critColor = 0xFF000000 | nextFrom(PALETTE, i.critColor & 0xFFFFFF, d));
+            (i, d) -> i.critColor = 0xFF000000 | nextFrom(PALETTE, i.critColor & 0xFFFFFF, d)).only(Target.LANE);
         color(1, "Taken color", Edit.TAKEN, "Color of hits you take", i -> i.takenColor & 0xFFFFFF,
-            (i, d) -> i.takenColor = 0xFF000000 | nextFrom(PALETTE, i.takenColor & 0xFFFFFF, d));
-
-        header(1, "Sprint hits");
+            (i, d) -> i.takenColor = 0xFF000000 | nextFrom(PALETTE, i.takenColor & 0xFFFFFF, d)).only(Target.LANE);
+        header(1, "Sprint hits").only(Target.LANE);
         row(1, "Sprint mark", "Mark hits landed while sprinting (extra knockback). MARKER = small tick below the bar, COLOR = recolor the note (crit wins)",
-            i -> i.sprintMode.name(), (i, d) -> i.sprintMode = cycle(i.sprintMode, d));
+            i -> i.sprintMode.name(), (i, d) -> i.sprintMode = cycle(i.sprintMode, d)).only(Target.LANE);
         color(1, "Sprint color", Edit.SPRINT, "Color of the sprint marker / sprint-hit notes", i -> i.sprintColor & 0xFFFFFF,
-            (i, d) -> i.sprintColor = 0xFF000000 | nextFrom(PALETTE, i.sprintColor & 0xFFFFFF, d));
+            (i, d) -> i.sprintColor = 0xFF000000 | nextFrom(PALETTE, i.sprintColor & 0xFFFFFF, d)).only(Target.LANE);
 
-        // ================= Label =================
-        header(2, "Note label");
+        // ================= Label (LANE) =================
+        header(2, "Note label").only(Target.LANE);
         row(2, "Tick label", "NONE | DELTA = ticks since previous hit | LATENCY = swing to server confirm | CUSTOM",
-            i -> i.labelMode.name(), (i, d) -> i.labelMode = cycle(i.labelMode, d));
-        text(2, "Text", Edit.LABEL, "Text used when Tick label is CUSTOM", i -> i.customLabel.isEmpty() ? "(click)" : i.customLabel);
-        header(2, "Tick ruler");
-        row(2, "Tick ruler", "Tick marks on the bar: a note reaching '10t' is 10 ticks old", i -> i.ruler ? "ON" : "OFF", (i, d) -> i.ruler = !i.ruler);
-        row(2, "Ruler every", "Distance between ruler marks, in ticks", i -> i.rulerEveryTicks + "t", (i, d) -> i.rulerEveryTicks = clamp(i.rulerEveryTicks + d, 1, 20));
+            i -> i.labelMode.name(), (i, d) -> i.labelMode = cycle(i.labelMode, d)).only(Target.LANE);
+        text(2, "Text", Edit.LABEL, "Text used when Tick label is CUSTOM", i -> i.customLabel.isEmpty() ? "(click)" : i.customLabel)
+            .only(Target.LANE);
+        header(2, "Tick ruler").only(Target.LANE);
+        row(2, "Tick ruler", "Tick marks on the bar: a note reaching '10t' is 10 ticks old", i -> i.ruler ? "ON" : "OFF", (i, d) -> i.ruler = !i.ruler)
+            .only(Target.LANE);
+        row(2, "Ruler every", "Distance between ruler marks, in ticks", i -> i.rulerEveryTicks + "t", (i, d) -> i.rulerEveryTicks = clamp(i.rulerEveryTicks + d, 1, 20))
+            .only(Target.LANE);
+        row(2, "Predict band", "Shade the part of the bar where your previous note should be when the next hit keeps the rhythm (uses the Trade stats)",
+            i -> i.predictBand ? "ON" : "OFF", (i, d) -> i.predictBand = !i.predictBand).only(Target.LANE);
+
+        // ================= Trade (TRADE 게이지) =================
+        header(2, "Detection").only(Target.TRADE);
+        row(2, "Fast window", "Short averaging window for hit rate (momentum = fast flow - slow flow)",
+            i -> i.tradeFastMs + "ms", (i, d) -> i.tradeFastMs = clamp(i.tradeFastMs + d * 100, 500, 5000)).only(Target.TRADE);
+        row(2, "Slow window", "Long averaging window for hit rate", i -> i.tradeSlowMs + "ms",
+            (i, d) -> i.tradeSlowMs = clamp(i.tradeSlowMs + d * 500, 1000, 20000)).only(Target.TRADE);
+        row(2, "Reset after", "Ticks without any hit before the fight counts as over: the gauge returns to the center and combo stats reset",
+            i -> i.tradeResetTicks + "t", (i, d) -> i.tradeResetTicks = clamp(i.tradeResetTicks + d * 5, 10, 100)).only(Target.TRADE);
+        row(2, "Min hits", "Hit intervals needed before the combo chance is shown (fewer = neutral)",
+            i -> "" + i.tradeMinSamples, (i, d) -> i.tradeMinSamples = clamp(i.tradeMinSamples + d, 2, 5)).only(Target.TRADE);
+        header(2, "Weights").only(Target.TRADE);
+        row(2, "Reaction", "Low = steady (combo chance decides), high = quick (recent momentum decides)",
+            i -> i.tradeReactionPct + "%", (i, d) -> i.tradeReactionPct = clamp(i.tradeReactionPct + d * 10, 0, 100)).only(Target.TRADE);
+        row(2, "Knockback", "How much knockback strength nudges each hit's weight (0 = ignore)",
+            i -> i.tradeKbPct + "%", (i, d) -> i.tradeKbPct = clamp(i.tradeKbPct + d * 5, 0, 60)).only(Target.TRADE);
+        header(2, "Timing").only(Target.TRADE);
+        row(2, "Latency comp", "Measure your own combo rhythm by swing time instead of server-confirm time (no network jitter), and shift the Predict band earlier by your ping so it shows when to CLICK",
+            i -> i.tradeLatencyComp ? "ON" : "OFF", (i, d) -> i.tradeLatencyComp = !i.tradeLatencyComp).only(Target.TRADE);
+        row(2, "Est. latency", "Smoothed delay between your swing and the server confirming the hit (measured from your hits, read-only)",
+            i -> Math.round(TradeTracker.rttTicks() * 50) + "ms", (i, d) -> { }).only(Target.TRADE);
+        header(2, "Spacing").only(Target.TRADE);
+        row(2, "Spacing", "Weight of positioning: who is advancing / pushing the other back (knockback included), plus a small bonus for hits landed near max reach. 0 = ignore",
+            i -> i.tradeSpacingPct + "%", (i, d) -> i.tradeSpacingPct = clamp(i.tradeSpacingPct + d * 5, 0, 50)).only(Target.TRADE);
+        row(2, "Show distance", "Show the distance to your opponent in blocks next to the gauge", i -> i.tradeShowDist ? "ON" : "OFF",
+            (i, d) -> i.tradeShowDist = !i.tradeShowDist).only(Target.TRADE);
+        header(2, "Display").only(Target.TRADE);
+        row(2, "Combo %", "Show the combo chance: yours, then the opponent's", i -> i.tradeShowProb ? "ON" : "OFF",
+            (i, d) -> i.tradeShowProb = !i.tradeShowProb).only(Target.TRADE);
+        row(2, "Arrow", "Show the momentum arrow (up = swinging your way)", i -> i.tradeShowArrow ? "ON" : "OFF",
+            (i, d) -> i.tradeShowArrow = !i.tradeShowArrow).only(Target.TRADE);
+        color(2, "Lead color", Edit.DEALT, "Gauge color when you are ahead", i -> i.dealtColor & 0xFFFFFF,
+            (i, d) -> i.dealtColor = 0xFF000000 | nextFrom(PALETTE, i.dealtColor & 0xFFFFFF, d)).only(Target.TRADE);
+        color(2, "Trail color", Edit.TAKEN, "Gauge color when you are behind", i -> i.takenColor & 0xFFFFFF,
+            (i, d) -> i.takenColor = 0xFF000000 | nextFrom(PALETTE, i.takenColor & 0xFFFFFF, d)).only(Target.TRADE);
 
         // ================= Global =================
         header(3, "HUD");
-        row(3, "HUD enabled", "Master switch for every lane (hit tracking keeps running)",
+        row(3, "HUD enabled", "Master switch for everything (hit tracking keeps running)",
             i -> cfg().hudEnabled ? "ON" : "OFF", (i, d) -> cfg().hudEnabled = !cfg().hudEnabled);
-        row(3, "Snap guides", "Snap lanes to screen edges, center and other lanes while dragging (hold Ctrl to bypass)",
+        row(3, "Snap guides", "Snap to screen edges, center and other items while dragging (hold Ctrl to bypass)",
             i -> cfg().snap ? "ON" : "OFF", (i, d) -> cfg().snap = !cfg().snap);
         header(3, "Detection");
         row(3, "Reg timeout", "Max ticks to wait for the server to confirm a swing. Raise it on high ping",
@@ -158,22 +208,30 @@ public class EditorScreen extends Screen {
     }
 
     // ------------------------------------------------------------- Prop 생성 보조
-    private void header(int pg, String n) {
-        props.add(new Prop(pg, n, null, Kind.HEADER, Edit.NONE, null, null, null));
+    private Prop header(int pg, String n) {
+        Prop p = new Prop(pg, n, null, Kind.HEADER, Edit.NONE, null, null, null);
+        props.add(p);
+        return p;
     }
 
-    private void row(int pg, String n, String tip, Function<Indicator, String> g, BiConsumer<Indicator, Integer> a) {
-        props.add(new Prop(pg, n, tip, Kind.NORMAL, Edit.NONE, g, a, null));
+    private Prop row(int pg, String n, String tip, Function<Indicator, String> g, BiConsumer<Indicator, Integer> a) {
+        Prop p = new Prop(pg, n, tip, Kind.NORMAL, Edit.NONE, g, a, null);
+        props.add(p);
+        return p;
     }
 
-    private void text(int pg, String n, final Edit target, String tip, final Function<Indicator, String> g) {
-        props.add(new Prop(pg, n, tip, Kind.TEXT, target, i -> edit == target ? buf + "_" : g.apply(i), null, null));
+    private Prop text(int pg, String n, final Edit target, String tip, final Function<Indicator, String> g) {
+        Prop p = new Prop(pg, n, tip, Kind.TEXT, target, i -> edit == target ? buf + "_" : g.apply(i), null, null);
+        props.add(p);
+        return p;
     }
 
-    private void color(int pg, String n, final Edit target, String tip, final ToIntFunction<Indicator> c,
+    private Prop color(int pg, String n, final Edit target, String tip, final ToIntFunction<Indicator> c,
                        BiConsumer<Indicator, Integer> a) {
-        props.add(new Prop(pg, n, tip, Kind.COLOR, target,
-            i -> edit == target ? "#" + buf + "_" : hex(c.applyAsInt(i)), a, c));
+        Prop p = new Prop(pg, n, tip, Kind.COLOR, target,
+            i -> edit == target ? "#" + buf + "_" : hex(c.applyAsInt(i)), a, c);
+        props.add(p);
+        return p;
     }
 
     private static K27Config cfg() { return K27Mod.config; }
@@ -211,13 +269,20 @@ public class EditorScreen extends Screen {
         i.setAbs(ax, ay, width, height);
     }
 
+    private String tabName(int t) {
+        return t == 2 && selected != null && selected.kind == Indicator.Kind.TRADE ? "Trade" : TABS[t];
+    }
+
     private int px() { return width - PANEL_W - 4; }
     private int rowsBottom() { return height - 24; }
     private int visRows() { return Math.max(1, (rowsBottom() - ROWS_TOP) / ROW_H); }
 
     private List<Prop> items() {
         List<Prop> l = new ArrayList<Prop>();
-        for (Prop p : props) if (p.page == page) l.add(p);
+        Target want = selected != null && selected.kind == Indicator.Kind.TRADE ? Target.TRADE : Target.LANE;
+        for (Prop p : props) {
+            if (p.page == page && (p.tgt == Target.BOTH || p.tgt == want)) l.add(p);
+        }
         return l;
     }
 
@@ -265,8 +330,24 @@ public class EditorScreen extends Screen {
         cfg().save();
     }
 
+    private boolean hasGauge() {
+        for (Indicator i : cfg().indicators) if (i.kind == Indicator.Kind.TRADE) return true;
+        return false;
+    }
+
+    private void addGauge() {
+        if (cfg().indicators.size() >= K27Config.MAX_LANES || hasGauge()) return;
+        pushUndo();
+        Indicator g = K27Config.newGauge();
+        g.y = 60 + 28 * cfg().indicators.size();
+        cfg().indicators.add(g);
+        selected = g;
+        propScroll = 0;
+        cfg().save();
+    }
+
     private void duplicateSelected() {
-        if (selected == null || cfg().indicators.size() >= K27Config.MAX_LANES) return;
+        if (selected == null || selected.kind != Indicator.Kind.LANE || cfg().indicators.size() >= K27Config.MAX_LANES) return;
         pushUndo();
         Indicator c = K27Config.copyOf(selected);
         String nm = selected.name + " 2";
@@ -330,14 +411,17 @@ public class EditorScreen extends Screen {
         button(px + PANEL_W - 22, 6, 16, 12, "x", true, mx, my, 0xFF5A2D2D);
 
         // Add / Dup / Del
-        int bw = (PANEL_W - 8 - 6) / 3;
+        int bw = (PANEL_W - 8 - 9) / 4;
         boolean canAdd = cfg().indicators.size() < K27Config.MAX_LANES;
-        button(px + 4, 22, bw, 14, "+ Add", canAdd, mx, my, C_BTN);
-        button(px + 4 + bw + 3, 22, bw, 14, "Dup", canAdd && selected != null, mx, my, C_BTN);
-        button(px + 4 + 2 * (bw + 3), 22, bw, 14, "Del", selected != null, mx, my, C_BTN);
-        if (in(mx, my, px + 4, 22, bw, 14)) hoverTip = "Add a new lane (max " + K27Config.MAX_LANES + ")";
-        else if (in(mx, my, px + 4 + bw + 3, 22, bw, 14)) hoverTip = "Duplicate the selected lane (Ctrl+D)";
-        else if (in(mx, my, px + 4 + 2 * (bw + 3), 22, bw, 14)) hoverTip = "Delete the selected lane (Delete)";
+        boolean canDup = canAdd && selected != null && selected.kind == Indicator.Kind.LANE;
+        button(px + 4, 22, bw, 14, "+Lane", canAdd, mx, my, C_BTN);
+        button(px + 4 + (bw + 3), 22, bw, 14, "+Gauge", canAdd && !hasGauge(), mx, my, C_BTN);
+        button(px + 4 + 2 * (bw + 3), 22, bw, 14, "Dup", canDup, mx, my, C_BTN);
+        button(px + 4 + 3 * (bw + 3), 22, bw, 14, "Del", selected != null, mx, my, C_BTN);
+        if (in(mx, my, px + 4, 22, bw, 14)) hoverTip = "Add a new lane (max " + K27Config.MAX_LANES + " items)";
+        else if (in(mx, my, px + 4 + (bw + 3), 22, bw, 14)) hoverTip = "Add the trade advantage gauge (only one)";
+        else if (in(mx, my, px + 4 + 2 * (bw + 3), 22, bw, 14)) hoverTip = "Duplicate the selected lane (Ctrl+D)";
+        else if (in(mx, my, px + 4 + 3 * (bw + 3), 22, bw, 14)) hoverTip = "Delete the selected item (Delete)";
 
         drawLaneList(px, mx, my);
 
@@ -348,7 +432,8 @@ public class EditorScreen extends Screen {
             boolean on = t == page, hov = in(mx, my, tx, TABS_Y, tw, 14);
             Gfx.roundRect(tx + 1, TABS_Y, tw - 2, 14, 3, on ? 0xFF24243C : (hov ? C_BTN_HOVER : C_BTN));
             if (on) Gfx.rect(tx + 3, TABS_Y + 13, tx + tw - 3, TABS_Y + 14, C_ACCENT);
-            Gfx.text(TABS[t], tx + tw / 2f - Gfx.textWidth(TABS[t]) / 2f, TABS_Y + 3, on ? C_TEXT : C_DIM);
+            String tn = tabName(t);
+            Gfx.text(tn, tx + tw / 2f - Gfx.textWidth(tn) / 2f, TABS_Y + 3, on ? C_TEXT : C_DIM);
         }
 
         // 속성 행
@@ -387,7 +472,8 @@ public class EditorScreen extends Screen {
             Gfx.outline(lx + 4, y + 2, 9, 9, C_DIM);
             if (i.enabled) Gfx.rect(lx + 6, y + 4, lx + 11, y + 9, C_ON);
             Gfx.text(fit(i.name, lw - 60), lx + 18, y + 3, sel ? C_TEXT : C_DIM);
-            String tag = i.style == Indicator.Style.XP_BAR ? "XP" : (i.style == Indicator.Style.CLASSIC ? "CLS" : "OC");
+            String tag = i.kind == Indicator.Kind.TRADE ? "TR"
+                : (i.style == Indicator.Style.XP_BAR ? "XP" : (i.style == Indicator.Style.CLASSIC ? "CLS" : "OC"));
             Gfx.text(tag, lx + lw - 10 - Gfx.textWidth(tag), y + 3, 0x66FFFFFF);
             if (hov) hoverTip = "Click to select | checkbox toggles visibility";
         }
@@ -449,7 +535,7 @@ public class EditorScreen extends Screen {
         boolean dealt = rnd.nextBoolean();
         Note n = new Note(dealt ? Note.Type.DEALT : Note.Type.TAKEN, dealt && rnd.nextInt(4) == 0, dealt && rnd.nextBoolean());
         if (dealt) n.latencyTicks = 1 + rnd.nextInt(3);
-        HitTracker.dispatch(n);
+        HitTracker.dispatchVisual(n);
     }
 
     private void handleWheel(int mx, int my) {
@@ -524,10 +610,11 @@ public class EditorScreen extends Screen {
         if (in(mx, my, px + PANEL_W - 22, 6, 16, 12)) { closeEditor(); return; }
 
         // Add / Dup / Del
-        int bw = (PANEL_W - 8 - 6) / 3;
+        int bw = (PANEL_W - 8 - 9) / 4;
         if (in(mx, my, px + 4, 22, bw, 14)) { addLane(); return; }
-        if (in(mx, my, px + 4 + bw + 3, 22, bw, 14)) { duplicateSelected(); return; }
-        if (in(mx, my, px + 4 + 2 * (bw + 3), 22, bw, 14)) { deleteSelected(); return; }
+        if (in(mx, my, px + 4 + (bw + 3), 22, bw, 14)) { addGauge(); return; }
+        if (in(mx, my, px + 4 + 2 * (bw + 3), 22, bw, 14)) { duplicateSelected(); return; }
+        if (in(mx, my, px + 4 + 3 * (bw + 3), 22, bw, 14)) { deleteSelected(); return; }
 
         // 레인 목록
         if (in(mx, my, px + 4, LIST_Y, PANEL_W - 8, LANE_ROWS * ROW_H)) {

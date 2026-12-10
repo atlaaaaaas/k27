@@ -61,3 +61,20 @@ Other per-lane options: opacity, corner radius, fade-out, idle auto-hide, hex/pa
 ## Sprint hits
 
 Hits landed while sprinting (the ones that get extra knockback in 1.8) can be marked per lane: `Style > Sprint mark` = MARKER (small tick under the bar, keeps crit/normal colors), COLOR (recolors the note, crit wins) or OFF. Sprint state is read client-side at the moment of the swing.
+
+## Trade advantage gauge
+
+A gauge (add/remove with `+Gauge` in the editor, one per config) that shows who is winning the exchange from the *flow* of hits - not their size:
+
+- **Momentum**: your hit rate minus the opponent's, fast average (1.5 s) minus slow average (5 s). The arrow shows which way the fight is swinging.
+- **Combo chance**: from the last 5 hit intervals of each side in the current fight - how short (10 ticks = 1.8 i-frame spacing is ideal), how steady, and whether the chain is still alive. Shown as `yours opponent's` percentages.
+- **Knockback**: the horizontal speed at the moment of each hit nudges its weight slightly (default +-15%, `Knockback` row, 0 = off).
+- The gauge is always visible by default. Outside a fight (no hit for `Reset after` ticks) it returns to the center and all stats reset.
+- Gauge = `Reaction x momentum + (1 - Reaction) x (your chance - their chance)`, smoothed. Tune everything in the editor's **Trade** tab.
+- Lanes get an optional **Predict band** (Label tab): the part of the bar where your previous note should be when the next hit keeps your rhythm.
+
+### Latency compensation and spacing (Trade tab)
+
+- **Latency comp** (default ON): your own combo rhythm is measured from the *swing* time of each confirmed hit instead of the server-confirm time, which removes network jitter from your cadence stats. The **Predict band** on your lanes is then shifted earlier by your measured swing-to-confirm delay (`Est. latency`), so it shows when to *click*, not when the hit will land. Turn it off to use confirm times everywhere.
+- **Spacing** (default 25%, 0 = off): the opponent is the player you last landed a hit on (or the nearest player when you are hit first). Each tick the gauge gets a +/- push from *pressure* - how fast each of you moves toward the other (knockback included): you advancing or the opponent being pushed back raises it, being pushed back lowers it. It fades out between 5 and 9 blocks of distance and is neutral when nobody is moving. Hits landed near max reach (2-3 blocks) also get a small extra weight, for both sides.
+- **Show distance**: optional distance readout (blocks) next to the gauge.
