@@ -46,6 +46,28 @@ public final class HitTracker {
         TradeTracker.onHit(n);
     }
 
+    private static final double KB_MIN = 0.08;
+    private static final List<KbWait> kbWait = new ArrayList<KbWait>();
+
+    private static final class KbWait {
+        final Note note;
+        final Entity entity;
+        int left = 3;
+        KbWait(Note n, Entity e) { note = n; entity = e; }
+    }
+
+    /**
+     * 힛 + 넉백 측정. 힛 애니메이션 패킷과 속도 패킷이 한 틱 어긋나 도착할 수 있어서,
+     * 속도가 아직 안 보이면 레인에는 즉시 표시하되 트레이드 계산은 속도가 보일 때까지(최대 2틱) 미룬다.
+     * 끝까지 안 보이면 넉백 미상(-1)으로 처리해 가중치에 영향을 주지 않는다.
+     */
+    private static void dispatchWithKb(Note n, Entity e) {
+        n.kb = Mc.hSpeed(e);
+        if (n.kb >= KB_MIN) { dispatch(n); return; }
+        dispatchVisual(n);
+        kbWait.add(new KbWait(n, e));
+    }
+
     /** 레인에만 표시 (트레이드 계산에는 반영하지 않음) - 에디터 데모용 */
     public static void dispatchVisual(Note n) {
         n.spawnNanos = System.nanoTime();
@@ -65,15 +87,14 @@ public final class HitTracker {
     public static void onTick() {
         tick++;
         K27Config c = K27Mod.config;
-        if (c == null || !Mc.inWorld()) { pending.clear(); lastHurt = 0; TradeTracker.reset(); SpacingTracker.reset(); return; }
+        if (c == null || !Mc.inWorld()) { pending.clear(); kbWait.clear(); lastHurt = 0; TradeTracker.reset(); SpacingTracker.reset(); return; }
 
         // 받은 힛
         int h = Mc.hurtTime(Mc.player());
         if (h > lastHurt) {
             Note t = new Note(Note.Type.TAKEN, false);
-            t.kb = Mc.hSpeed(Mc.player());
             t.dist = SpacingTracker.onTaken();
-            dispatch(t);
+            dispatchWithKb(t, Mc.player());
         }
         lastHurt = h;
 
@@ -87,17 +108,28 @@ public final class HitTracker {
             if (th > p.lastHurt) {
                 Note n = new Note(Note.Type.DEALT, p.critical, p.sprint);
                 n.latencyTicks = (int) (tick - p.startTick);
-                n.kb = Mc.hSpeed(p.target);
                 n.swingTick = p.startTick;
                 n.dist = p.dist;
                 SpacingTracker.setOpponent(p.target);
-                dispatch(n);
+                dispatchWithKb(n, p.target);
                 confirmed.add(p.target);
                 it.remove();
             } else if (tick - p.startTick > c.confirmTimeoutTicks) {
                 it.remove(); // 인정 안 됨 → 표시하지 않음
             } else {
                 p.lastHurt = th;
+            }
+        }
+
+        // 넉백 측정을 기다리던 힛 처리
+        Iterator<KbWait> kit = kbWait.iterator();
+        while (kit.hasNext()) {
+            KbWait w = kit.next();
+            double v = Mc.hSpeed(w.entity);
+            if (v >= KB_MIN || --w.left <= 0) {
+                w.note.kb = v >= KB_MIN ? v : -1;
+                TradeTracker.onHit(w.note);
+                kit.remove();
             }
         }
 

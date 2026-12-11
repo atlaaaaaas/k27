@@ -249,7 +249,8 @@ public final class IndicatorRenderer {
         // 틱(20Hz) 단위 값을 프레임마다 부드럽게 따라가도록 보간
         float dt = ind.shownNanos == 0 ? 1f : Math.min(0.25f, (now - ind.shownNanos) / 1e9f);
         ind.shownNanos = now;
-        ind.shownGauge += ((float) g - ind.shownGauge) * (1f - (float) Math.exp(-dt / 0.08f));
+        float spd = Math.max(0.5f, ind.tradeSpeedPct / 100f);
+        ind.shownGauge += ((float) g - ind.shownGauge) * (1f - (float) Math.exp(-dt * spd / 0.08f));
 
         drawBar(ind);
         int w = ind.barW(), h = ind.h();

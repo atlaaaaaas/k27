@@ -28,7 +28,7 @@ public class K27Config {
     public boolean tradeGaugeAdded = false;
     /** 설정 마이그레이션 번호 (구버전 파일에는 없으므로 0) */
     public int configRev = 0;
-    public static final int CURRENT_REV = 1;
+    public static final int CURRENT_REV = 2;
     public List<Indicator> indicators = new ArrayList<Indicator>();
 
     private static Path path() {
@@ -46,6 +46,14 @@ public class K27Config {
                     if (c.configRev < 1) {
                         for (Indicator i : c.indicators) {
                             if (i.kind == Indicator.Kind.TRADE && i.idleHideSec == 6) i.idleHideSec = 0;
+                        }
+                        c.configRev = CURRENT_REV;
+                        c.save();
+                    }
+                    // rev 2: 넉백 비중 기본값 30% -> 50% (직접 바꾼 값은 유지)
+                    if (c.configRev < 2) {
+                        for (Indicator i : c.indicators) {
+                            if (i.kind == Indicator.Kind.TRADE && i.tradeKbPct == 30) i.tradeKbPct = 50;
                         }
                         c.configRev = CURRENT_REV;
                         c.save();

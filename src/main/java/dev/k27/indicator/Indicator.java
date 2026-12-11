@@ -71,7 +71,9 @@ public class Indicator {
     /** 반응 속도(%): 높을수록 모멘텀(민감), 낮을수록 콤보 지속 가능성(안정) 비중 */
     public int tradeReactionPct = 50;
     /** 넉백 세기가 각 힛의 가중치에 미치는 정도(%), 0 = 무시 */
-    public int tradeKbPct = 30;
+    public int tradeKbPct = 50;
+    /** 인식 속도(%): 평균 창과 게이지 평활 시간을 이 비율만큼 빠르게 (100 = 기준, 클수록 민감) */
+    public int tradeSpeedPct = 120;
     public boolean tradeShowProb = true, tradeShowArrow = true;
     /** 지연 보정: 내 콤보 리듬은 서버 확인 시각 대신 스윙 시각으로 재고, 예측 구간을 핑만큼 앞당겨 "클릭 타이밍"으로 표시 */
     public boolean tradeLatencyComp = true;
@@ -161,7 +163,8 @@ public class Indicator {
         tradeResetTicks = clamp(tradeResetTicks, 10, 100);
         tradeMinSamples = clamp(tradeMinSamples, 2, 5);
         tradeReactionPct = clamp(tradeReactionPct, 0, 100);
-        tradeKbPct = clamp(tradeKbPct, 0, 60);
+        tradeKbPct = clamp(tradeKbPct, 0, 100);
+        tradeSpeedPct = clamp(tradeSpeedPct, 50, 300);
         tradeSpacingPct = clamp(tradeSpacingPct, 0, 50);
     }
 

@@ -1,80 +1,119 @@
-# k27 — OneClient / Ornithe 1.8.9
+# k27
 
-Client-side osu!mania-style hit indicators with an in-game editor.
+마인크래프트 1.8.9용 클라이언트 모드예요. 내가 때리거나 맞은 힛을 키뷰어처럼 바 위에 흘려보내서 보여주고, 지금 트레이드가 누구한테 유리한지도 게이지로 알려줘요. 전부 게임 안 편집 화면에서 직접 꾸밀 수 있어요.
 
-## Target platform
+*A client-side hit indicator and trade gauge for Minecraft 1.8.9 (Ornithe / OneClient).*
 
-This workspace is migrated from Legacy Fabric's Yarn/intermediary generation 1 setup to the **Ornithe 1.8.9 Gen 2** toolchain used by OneClient. It uses the Ornithe-published Legacy Yarn build 4 mapping artifact, Ploceus, and OSL.
+## 어떤 모드인가요
 
-- Minecraft: 1.8.9
-- OneClient platform: Ornithe
-- Fabric Loader: 0.20.1+
-- Ploceus / Loom: 1.15-SNAPSHOT
-- OSL: 0.17.1
-- Mappings: `net.legacyfabric:legacy-yarn:1.8.9+build.4:v2` (Gen 2)
-- Output bytecode: Java 8
+바가 하나 있고, 힛이 생기면 바의 시작점에 작은 막대(노트)가 나타나서 정해둔 방향으로 쭉 흘러가요. 끝에 닿으면 사라지고요. 기본 모양은 마크 경험치바를 닮았어요. 어두운 빈 바에 막대가 하나씩 지나가는 식이에요.
 
-OneClient's published 1.8.9 instance currently requires Java 25 to **run the game**. That is separate from this mod's Java 8 bytecode target. Use the Java runtime required by the OneClient instance.
+- 서버가 데미지를 인정한 힛만 보여줘요. 휘둘렀지만 안 맞은 건 나오지 않아요.
+- 맞은 힛과 때린 힛을 따로 두거나 한 바에 같이 둘 수 있어요.
+- 낙하 중에 때린 크리티컬, 스프린트 중에 때린 힛은 색이나 표식으로 구분해요.
+- 바마다 노트 옆에 틱 라벨을 달 수 있어요. 직전 힛과의 틱 간격이나 휘두르고 서버가 확인하기까지 걸린 틱을 보여줘요.
+- 바 위에 틱 눈금(0t, 5t, 10t...)도 깔 수 있어요. 노트가 10t 선에 닿았으면 힛이 난 지 10틱이 지났다는 뜻이에요.
+- 트레이드 게이지로 지금 교전의 흐름을 한눈에 볼 수 있어요. 아래에서 따로 설명할게요.
 
-## Build
+입력을 보내거나 패킷을 건드리지 않고 클라이언트 상태를 읽어서 그리기만 해요. 그래도 서버마다 모드 규정이 다르니 쓰기 전에 한 번 확인해 주세요.
 
-Install Gradle 9.2.1 and JDK 21 or newer, then run:
+## 설치
+
+빌드한 jar(`-sources`가 안 붙은 것)를 OneClient 1.8.9 인스턴스의 모드 폴더에 넣으면 돼요. 모드가 따로 요구하는 의존성은 Fabric Loader와 마인크래프트뿐이라 Fabric API는 필요 없어요.
+
+jar는 직접 빌드하거나, GitHub에 올렸다면 Actions 탭에서 받을 수 있어요. 자세한 건 아래 [빌드](#빌드)를 봐주세요.
+
+## 처음 써보기
+
+게임 안에서 **Shift + Caps Lock**을 누르면 편집 화면이 열려요. 닫을 때는 ESC예요.
+
+처음에는 레인이 두 개(때린 힛, 맞은 힛)와 트레이드 게이지가 하나 놓여 있어요. 편집 화면에서는 가짜 힛이 계속 흘러서 바꾸는 즉시 모양을 볼 수 있어요.
+
+- 레인이나 게이지를 드래그하면 옮겨져요. 화면 가장자리, 가운데, 다른 레인에 달라붙고, Ctrl을 누르고 있으면 안 붙어요.
+- 방향키로 1px씩, Shift를 같이 누르면 10px씩 움직여요.
+- 오른쪽 패널 위쪽에 레인 목록이 있어요. 체크박스로 보이기/숨기기, 이름을 눌러 선택해요. `+Lane`, `+Gauge`, `Dup`, `Del` 버튼으로 추가, 복제, 삭제를 해요(최대 8개).
+- 패널 아래쪽은 Layout, Style, Label(게이지를 고르면 Trade), Global 탭으로 나뉘어 있어요. 마우스 휠로 스크롤해요.
+- 행의 왼쪽 절반을 누르면 값이 줄고, 오른쪽 절반을 누르면 늘어요. Shift를 누르고 누르면 10배씩 변해요.
+- **숫자는 직접 입력도 돼요.** 숫자 글자를 클릭하고 값을 치면 돼요. 첫 글자가 기존 값을 지우고, Enter나 다른 곳 클릭은 적용, ESC는 취소예요. 범위를 넘으면 가장 가까운 값으로 맞춰줘요.
+- 색은 양 끝 화살표로 팔레트를 넘기거나, 가운데를 눌러 HEX 6자리를 직접 쳐요.
+- 마우스를 올리면 아래쪽에 그 항목 설명이 나와요.
+
+| 키 | 동작 |
+| --- | --- |
+| Tab / Shift+Tab | 다음 / 이전 레인 선택 |
+| Delete | 선택한 항목 삭제 |
+| Ctrl+D | 레인 복제 |
+| Ctrl+Z / Ctrl+Y | 실행 취소 / 다시 실행 |
+
+설정은 바꿀 때마다 `config/k27.json`에 저장돼요.
+
+## 디자인
+
+레인마다 따로 고를 수 있어요(Style 탭).
+
+- **XP_BAR**: 기본이에요. 마크 경험치바처럼 검은 테두리에 어두운 빈 바, 막대는 위가 밝고 아래가 어두워요.
+- **CLASSIC**: 예전 모양이에요. 반투명한 납작한 바예요.
+- **ONECONFIG**: 모서리가 둥근 반투명 바에 알약 모양 노트예요. 둥근 정도는 조절돼요.
+
+투명도, 바 색과 바 투명도, 맞은 힛, 때린 힛, 크리티컬, 스프린트 색도 바꿀 수 있어요. 스프린트 힛은 바 아래 작은 표식(MARKER)으로 하거나 노트 색을 바꾸는 방식(COLOR) 중에서 골라요.
+
+위치는 화면 어느 모서리나 가운데를 기준으로 한 오프셋으로 저장돼서 GUI 스케일을 바꿔도 제자리에 있어요. 레인마다 크기 배율도 있어요. 일정 시간 힛이 없으면 바를 숨기는 옵션(Idle hide)도 있어요.
+
+### 예측 구간
+
+Label 탭의 Predict band를 켜면, 이번 교전에서 내 힛 간격이 평소 얼마였는지를 바탕으로 "다음 힛이 이어질 위치"를 바 위에 음영으로 칠해줘요. 직전 노트가 이 음영 안에 들어왔을 때 다시 때리면 평소 리듬이 이어져요. 핑이 있으면 서버 확인이 그만큼 늦게 찍히니까, 지연 보정이 켜져 있으면 음영도 핑만큼 앞으로 당겨서 "언제 클릭해야 하는지"를 보여줘요.
+
+## 트레이드 게이지
+
+가운데가 동등이에요. 오른쪽(초록)으로 차오르면 내가 유리하고 왼쪽(빨강)으로 차오르면 불리해요. 옆의 화살표는 최근 흐름이 어느 쪽으로 기울고 있는지, 퍼센트는 콤보를 이어갈 가능성이에요(내 것, 상대 것 순서).
+
+계산에는 이런 것들이 들어가요.
+
+- **힛이 오가는 리듬**: 최근 1.5초와 5초 동안 누가 얼마나 자주 때렸는지 비교해서 기울기(가속도)를 봐요.
+- **콤보를 이을 가능성**: 이번 교전에서 각자의 힛 간격이 10틱(1.8 무적 프레임 간격)에 가깝고 일정할수록, 그리고 아직 끊기지 않았을수록 높아요.
+- **넉백**: 힛 직후의 수평 속도로 넉백 세기를 가늠해요. 스프린트 힛이나 W-tap으로 더 세게 날리는 쪽이 유리하게 반영돼요.
+- **위치와 거리**: 누가 앞으로 밀고 있는지(넉백으로 밀려난 것도 포함)를 봐요. 상대는 내가 마지막으로 때린 사람이고, 먼저 맞았다면 가장 가까운 플레이어로 잡아요. 5블록을 넘으면 점점 덜 반영되고 9블록이면 무시해요.
+
+힛이 1.5초 동안 없으면 교전이 끝난 걸로 보고 게이지는 가운데로 돌아와요. 그때까지 쌓은 통계도 비워요.
+
+Trade 탭에서 이런 걸 조절해요.
+
+| 항목 | 기본값 | 설명 |
+| --- | --- | --- |
+| Recognition | 120% | 변화를 알아채는 속도예요. 높을수록 민감하고, 너무 올리면 흔들려요. |
+| Momentum bias | 50% | 낮으면 콤보 가능성 위주로 차분하게, 높으면 최근 흐름 위주로 빠르게 반응해요. |
+| Knockback | 50% | 넉백을 얼마나 크게 반영할지예요. 0이면 무시해요. |
+| Spacing | 25% | 위치와 거리 반영 정도예요. 0이면 무시해요. |
+| Latency comp | ON | 내 콤보 리듬을 서버 확인 시각이 아닌 휘두른 시각으로 재서 네트워크 흔들림을 줄여요. |
+| Reset after | 30t | 이만큼 힛이 없으면 교전 종료로 봐요. |
+| Show distance | OFF | 상대와의 거리를 게이지 옆에 표시해요. |
+
+## 알아두면 좋아요
+
+- 내가 때린 힛은 서버가 인정한 뒤에 나타나서 핑만큼 늦게 뜰 수 있어요. 서버 확인을 기다리는 최대 시간은 Global 탭의 Reg timeout이에요. 핑이 높으면 올려주세요.
+- 게이지는 1대1 교전을 기준으로 해요. 가해자를 알 수 없어서, 여러 명이 섞이거나 낙하·불 피해가 있으면 값이 어색할 수 있어요.
+- 넉백 세기와 스프린트 여부는 클라이언트에서 읽은 값으로 추정해요. 대략적인 신호로 봐주세요.
+- 아직 개발 중이라 숫자 기본값은 써보면서 계속 다듬고 있어요. 이상하게 느껴지면 이슈로 남겨주세요.
+
+## 빌드
+
+사용하는 환경은 이래요.
+
+- Minecraft 1.8.9, OneClient / Ornithe
+- Fabric Loader 0.20.1 이상
+- Ploceus / Loom 1.15-SNAPSHOT
+- OSL 0.17.1
+- 매핑: `net.legacyfabric:legacy-yarn:1.8.9+build.4:v2` (Gen 2)
+- 바이트코드: Java 8
+
+OneClient의 1.8.9 인스턴스는 게임을 실행할 때 Java 25가 필요해요. 모드가 Java 8 바이트코드로 빌드되는 것과는 별개라서, 실행은 인스턴스가 요구하는 자바로 해주세요.
+
+JDK 21 이상과 Gradle 9.2.1을 설치하고 아래를 실행하면 돼요.
 
 ```bash
 gradle clean build
 ```
 
-The remapped distributable JAR is in `build/libs/` (expected name: `k27-0.2.0.jar`). Do not install the `-sources.jar`.
+결과물은 `build/libs/`에 생겨요. `k27-0.2.0.jar`처럼 `-sources`가 안 붙은 파일을 쓰세요.
 
-## Controls
-
-- **Left Shift + Caps Lock**: open the editor while in a world.
-- **Escape**: close the editor.
-- Drag a lane to move it; use arrow keys to nudge it (hold Shift for 10 px).
-- In the right panel, click the left/right side of a row to decrease/increase or cycle its value.
-
-Settings are saved to `config/k27.json`.
-
-## Indicator styles (per lane, Editor > Style tab)
-
-- **XP_BAR** (default): Minecraft experience-bar look - dark empty bar with a black frame, hits appear as bevelled sticks.
-- **CLASSIC**: the original flat translucent bar.
-- **ONECONFIG**: rounded translucent bar and pill-shaped notes (radius adjustable).
-
-Other per-lane options: opacity, corner radius, fade-out, idle auto-hide, hex/palette colors (dealt / crit / taken).
-
-## Notes
-
-- This is a OneClient/Ornithe Gen 2 project, not the old Legacy Fabric Gen 1 build.
-- The Mixin refmap is explicitly generated and included in the config to avoid shipping development-only class names.
-- The project has been source-migrated, but this environment does not have Gradle/JDK 25 or the OneClient runtime installed, so a real local compile-and-launch test cannot be claimed here. Build it with Gradle and test the resulting JAR in a copied OneClient instance before replacing any existing files.
-
-## Editor (Shift + Caps Lock by default)
-
-- Left: drag lanes in the world (snaps to screen edges / center / other lanes, hold Ctrl to bypass), arrows nudge (Shift = x10)
-- Right panel: lane list (checkbox = show/hide), tabs **Layout / Style / Label / Global**, mouse-wheel scroll, hover for tips
-- Shortcuts: Tab next lane, Delete remove, Ctrl+D duplicate, Ctrl+Z undo, Ctrl+Y redo, ESC close
-- Layout: anchor + offset positioning (stays put when GUI scale changes), per-lane scale
-- Style: XP_BAR / CLASSIC / ONECONFIG, opacity, corner radius, bar color + alpha, HEX colors
-- Global: HUD master switch, snapping, reg timeout, reset all
-
-## Sprint hits
-
-Hits landed while sprinting (the ones that get extra knockback in 1.8) can be marked per lane: `Style > Sprint mark` = MARKER (small tick under the bar, keeps crit/normal colors), COLOR (recolors the note, crit wins) or OFF. Sprint state is read client-side at the moment of the swing.
-
-## Trade advantage gauge
-
-A gauge (add/remove with `+Gauge` in the editor, one per config) that shows who is winning the exchange from the *flow* of hits - not their size:
-
-- **Momentum**: your hit rate minus the opponent's, fast average (1.5 s) minus slow average (5 s). The arrow shows which way the fight is swinging.
-- **Combo chance**: from the last 5 hit intervals of each side in the current fight - how short (10 ticks = 1.8 i-frame spacing is ideal), how steady, and whether the chain is still alive. Shown as `yours opponent's` percentages.
-- **Knockback**: the horizontal speed at the moment of each hit nudges its weight slightly (default +-15%, `Knockback` row, 0 = off).
-- The gauge is always visible by default. Outside a fight (no hit for `Reset after` ticks) it returns to the center and all stats reset.
-- Gauge = `Reaction x momentum + (1 - Reaction) x (your chance - their chance)`, smoothed. Tune everything in the editor's **Trade** tab.
-- Lanes get an optional **Predict band** (Label tab): the part of the bar where your previous note should be when the next hit keeps your rhythm.
-
-### Latency compensation and spacing (Trade tab)
-
-- **Latency comp** (default ON): your own combo rhythm is measured from the *swing* time of each confirmed hit instead of the server-confirm time, which removes network jitter from your cadence stats. The **Predict band** on your lanes is then shifted earlier by your measured swing-to-confirm delay (`Est. latency`), so it shows when to *click*, not when the hit will land. Turn it off to use confirm times everywhere.
-- **Spacing** (default 25%, 0 = off): the opponent is the player you last landed a hit on (or the nearest player when you are hit first). Each tick the gauge gets a +/- push from *pressure* - how fast each of you moves toward the other (knockback included): you advancing or the opponent being pushed back raises it, being pushed back lowers it. It fades out between 5 and 9 blocks of distance and is neutral when nobody is moving. Hits landed near max reach (2-3 blocks) also get a small extra weight, for both sides.
-- **Show distance**: optional distance readout (blocks) next to the gauge.
+GitHub에 올려두면 푸시할 때마다 Actions가 같은 빌드를 돌려서, 실행 결과 화면 아래 Artifacts(`k27-minecraft-1.8.9`)에서 jar를 받을 수 있어요.

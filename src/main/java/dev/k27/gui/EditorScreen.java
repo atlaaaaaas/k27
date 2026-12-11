@@ -53,10 +53,10 @@ public class EditorScreen extends Screen {
         0x000000, 0x202020, 0x404040, 0x0A1A33, 0x331A0A, 0x1A331A, 0xFFFFFF
     };
 
-    private enum Kind { HEADER, NORMAL, COLOR, TEXT, ACTION }
+    private enum Kind { HEADER, NORMAL, NUMBER, COLOR, TEXT, ACTION }
     /** 이 행이 어느 종류의 항목(레인/트레이드 게이지)에 표시되는지 */
     private enum Target { BOTH, LANE, TRADE }
-    private enum Edit { NONE, NAME, LABEL, DEALT, CRIT, SPRINT, TAKEN, BAR }
+    private enum Edit { NONE, NAME, LABEL, DEALT, CRIT, SPRINT, TAKEN, BAR, NUMBER }
 
     private static final class Prop {
         final int page;
@@ -67,8 +67,14 @@ public class EditorScreen extends Screen {
         final BiConsumer<Indicator, Integer> adj;
         final ToIntFunction<Indicator> color;
         Target tgt = Target.BOTH;
+        // NUMBER 행: 직접 입력 가능한 정수
+        int min, max, step;
+        String unit = "", zeroText;
+        ToIntFunction<Indicator> getI;
+        BiConsumer<Indicator, Integer> setI;
 
         Prop only(Target t) { this.tgt = t; return this; }
+        Prop zero(String t) { this.zeroText = t; return this; }
 
         Prop(int page, String name, String tip, Kind kind, Edit edit, Function<Indicator, String> get,
              BiConsumer<Indicator, Integer> adj, ToIntFunction<Indicator> color) {
@@ -87,6 +93,9 @@ public class EditorScreen extends Screen {
     private boolean dragging, dragPushed, demo = true, confirmReset;
     private float dragDX, dragDY, guideX = Float.NaN, guideY = Float.NaN;
     private Edit edit = Edit.NONE;
+    private Prop numProp;
+    /** 숫자 입력 직후(아직 아무것도 안 쳤을 때): 첫 입력이 기존 값을 대체한다 */
+    private boolean numFresh;
     private String buf = "", hoverTip = null;
     private long lastDemo, lastNudge;
 
@@ -98,39 +107,37 @@ public class EditorScreen extends Screen {
         header(0, "Position");
         row(0, "Anchor", "Screen point the offset is measured from - keeps it in place when GUI scale changes",
             i -> i.anchor.name(), (i, d) -> changeAnchor(i, d));
-        row(0, "X offset", "Horizontal offset from the anchor (Shift = x10)", i -> "" + i.x, (i, d) -> i.x += d);
-        row(0, "Y offset", "Vertical offset from the anchor (Shift = x10)", i -> "" + i.y, (i, d) -> i.y += d);
+        num(0, "X offset", "Horizontal offset from the anchor (Shift = x10)", -4000, 4000, 1, "", i -> i.x, (i, v) -> i.x = v);
+        num(0, "Y offset", "Vertical offset from the anchor (Shift = x10)", -4000, 4000, 1, "", i -> i.y, (i, v) -> i.y = v);
         header(0, "Size");
-        row(0, "Length", "Bar length in GUI pixels", i -> "" + i.length, (i, d) -> i.length = clamp(i.length + d * 10, 20, 600));
-        row(0, "Thickness", "Bar thickness (XP_BAR looks best at 5)", i -> "" + i.thickness, (i, d) -> i.thickness = clamp(i.thickness + d, 3, 80));
-        row(0, "Note size", "Length of one note along the travel direction", i -> "" + i.noteSize, (i, d) -> i.noteSize = clamp(i.noteSize + d, 1, 40))
+        num(0, "Length", "Bar length in GUI pixels", 20, 600, 10, "", i -> i.length, (i, v) -> i.length = v);
+        num(0, "Thickness", "Bar thickness (XP_BAR looks best at 5)", 3, 80, 1, "", i -> i.thickness, (i, v) -> i.thickness = v);
+        num(0, "Note size", "Length of one note along the travel direction", 1, 40, 1, "", i -> i.noteSize, (i, v) -> i.noteSize = v)
             .only(Target.LANE);
-        row(0, "Scale", "Scales everything (bar, notes, labels)", i -> i.scalePct + "%", (i, d) -> i.scalePct = clamp(i.scalePct + d * 10, 50, 300));
+        num(0, "Scale", "Scales everything (bar, notes, labels)", 50, 300, 10, "%", i -> i.scalePct, (i, v) -> i.scalePct = v);
         header(0, "Behavior");
         row(0, "Source", "Which hits appear: DEALT, TAKEN or BOTH", i -> i.source.name(), (i, d) -> i.source = cycle(i.source, d))
             .only(Target.LANE);
         row(0, "Direction", "Direction notes travel from the start of the bar", i -> i.direction.name(), (i, d) -> i.direction = cycle(i.direction, d))
             .only(Target.LANE);
-        row(0, "Scroll ms", "Time a note needs to cross the whole bar (Shift = x10)", i -> "" + i.scrollMs, (i, d) -> i.scrollMs = clamp(i.scrollMs + d * 100, 200, 5000))
+        num(0, "Scroll ms", "Time a note needs to cross the whole bar (Shift = x10)", 200, 5000, 100, "ms", i -> i.scrollMs, (i, v) -> i.scrollMs = v)
             .only(Target.LANE);
-        row(0, "Idle hide", "Hide after N seconds without hits (OFF = always visible)",
-            i -> i.idleHideSec == 0 ? "OFF" : i.idleHideSec + "s", (i, d) -> i.idleHideSec = clamp(i.idleHideSec + d, 0, 30));
+        num(0, "Idle hide", "Hide after N seconds without hits (OFF = always visible)", 0, 30, 1, "s", i -> i.idleHideSec, (i, v) -> i.idleHideSec = v)
+            .zero("OFF");
 
         // ================= Style =================
         header(1, "Look");
         row(1, "Style", "XP_BAR: Minecraft XP bar  |  CLASSIC: flat bar  |  ONECONFIG: rounded translucent",
             i -> i.style.name(), (i, d) -> i.style = cycle(i.style, d));
-        row(1, "Opacity", "Opacity of the whole item", i -> i.opacity + "%", (i, d) -> i.opacity = clamp(i.opacity + d * 10, 10, 100));
-        row(1, "Corner radius", "Corner rounding (ONECONFIG only)", i -> "" + i.cornerRadius, (i, d) -> i.cornerRadius = clamp(i.cornerRadius + d, 0, 8));
+        num(1, "Opacity", "Opacity of the whole item", 10, 100, 10, "%", i -> i.opacity, (i, v) -> i.opacity = v);
+        num(1, "Corner radius", "Corner rounding (ONECONFIG only)", 0, 8, 1, "", i -> i.cornerRadius, (i, v) -> i.cornerRadius = v);
         row(1, "Fade out", "Notes fade out near the end of the bar", i -> i.fadeOut ? "ON" : "OFF", (i, d) -> i.fadeOut = !i.fadeOut)
             .only(Target.LANE);
         color(1, "Bar color", Edit.BAR, "Bar background color (CLASSIC / ONECONFIG)", i -> i.barColor & 0xFFFFFF,
             (i, d) -> i.barColor = (i.barColor & 0xFF000000) | nextFrom(BAR_PALETTE, i.barColor & 0xFFFFFF, d));
-        row(1, "Bar alpha", "Bar background transparency (CLASSIC / ONECONFIG)", i -> Math.round((i.barColor >>> 24) * 100f / 255f) + "%",
-            (i, d) -> {
-                int pct = clamp(Math.round((i.barColor >>> 24) * 100f / 255f) + d * 5, 0, 100);
-                i.barColor = (Math.round(pct * 255f / 100f) << 24) | (i.barColor & 0xFFFFFF);
-            });
+        num(1, "Bar alpha", "Bar background transparency (CLASSIC / ONECONFIG)", 0, 100, 5, "%",
+            i -> Math.round((i.barColor >>> 24) * 100f / 255f),
+            (i, v) -> i.barColor = (Math.round(v * 255f / 100f) << 24) | (i.barColor & 0xFFFFFF));
         header(1, "Note colors").only(Target.LANE);
         color(1, "Dealt color", Edit.DEALT, "Color of hits you land", i -> i.dealtColor & 0xFFFFFF,
             (i, d) -> i.dealtColor = 0xFF000000 | nextFrom(PALETTE, i.dealtColor & 0xFFFFFF, d)).only(Target.LANE);
@@ -153,34 +160,36 @@ public class EditorScreen extends Screen {
         header(2, "Tick ruler").only(Target.LANE);
         row(2, "Tick ruler", "Tick marks on the bar: a note reaching '10t' is 10 ticks old", i -> i.ruler ? "ON" : "OFF", (i, d) -> i.ruler = !i.ruler)
             .only(Target.LANE);
-        row(2, "Ruler every", "Distance between ruler marks, in ticks", i -> i.rulerEveryTicks + "t", (i, d) -> i.rulerEveryTicks = clamp(i.rulerEveryTicks + d, 1, 20))
+        num(2, "Ruler every", "Distance between ruler marks, in ticks", 1, 20, 1, "t", i -> i.rulerEveryTicks, (i, v) -> i.rulerEveryTicks = v)
             .only(Target.LANE);
         row(2, "Predict band", "Shade the part of the bar where your previous note should be when the next hit keeps the rhythm (uses the Trade stats)",
             i -> i.predictBand ? "ON" : "OFF", (i, d) -> i.predictBand = !i.predictBand).only(Target.LANE);
 
         // ================= Trade (TRADE 게이지) =================
         header(2, "Detection").only(Target.TRADE);
-        row(2, "Fast window", "Short averaging window for hit rate (momentum = fast flow - slow flow)",
-            i -> i.tradeFastMs + "ms", (i, d) -> i.tradeFastMs = clamp(i.tradeFastMs + d * 100, 500, 5000)).only(Target.TRADE);
-        row(2, "Slow window", "Long averaging window for hit rate", i -> i.tradeSlowMs + "ms",
-            (i, d) -> i.tradeSlowMs = clamp(i.tradeSlowMs + d * 500, 1000, 20000)).only(Target.TRADE);
-        row(2, "Reset after", "Ticks without any hit before the fight counts as over: the gauge returns to the center and combo stats reset",
-            i -> i.tradeResetTicks + "t", (i, d) -> i.tradeResetTicks = clamp(i.tradeResetTicks + d * 5, 10, 100)).only(Target.TRADE);
-        row(2, "Min hits", "Hit intervals needed before the combo chance is shown (fewer = neutral)",
-            i -> "" + i.tradeMinSamples, (i, d) -> i.tradeMinSamples = clamp(i.tradeMinSamples + d, 2, 5)).only(Target.TRADE);
+        num(2, "Recognition", "How fast the gauge picks up changes: scales the averaging windows and the smoothing. 100% = baseline, higher = snappier (default 120%)",
+            50, 300, 10, "%", i -> i.tradeSpeedPct, (i, v) -> i.tradeSpeedPct = v).only(Target.TRADE);
+        num(2, "Fast window", "Short averaging window for hit rate (momentum = fast flow - slow flow)",
+            500, 5000, 100, "ms", i -> i.tradeFastMs, (i, v) -> i.tradeFastMs = v).only(Target.TRADE);
+        num(2, "Slow window", "Long averaging window for hit rate", 1000, 20000, 500, "ms",
+            i -> i.tradeSlowMs, (i, v) -> i.tradeSlowMs = v).only(Target.TRADE);
+        num(2, "Reset after", "Ticks without any hit before the fight counts as over: the gauge returns to the center and combo stats reset",
+            10, 100, 5, "t", i -> i.tradeResetTicks, (i, v) -> i.tradeResetTicks = v).only(Target.TRADE);
+        num(2, "Min hits", "Hit intervals needed before the combo chance is shown (fewer = neutral)",
+            2, 5, 1, "", i -> i.tradeMinSamples, (i, v) -> i.tradeMinSamples = v).only(Target.TRADE);
         header(2, "Weights").only(Target.TRADE);
-        row(2, "Reaction", "Low = steady (combo chance decides), high = quick (recent momentum decides)",
-            i -> i.tradeReactionPct + "%", (i, d) -> i.tradeReactionPct = clamp(i.tradeReactionPct + d * 10, 0, 100)).only(Target.TRADE);
-        row(2, "Knockback", "How much knockback strength nudges each hit's weight (0 = ignore)",
-            i -> i.tradeKbPct + "%", (i, d) -> i.tradeKbPct = clamp(i.tradeKbPct + d * 5, 0, 60)).only(Target.TRADE);
+        num(2, "Momentum bias", "Low = steady (combo chance decides), high = quick (recent momentum decides)",
+            0, 100, 10, "%", i -> i.tradeReactionPct, (i, v) -> i.tradeReactionPct = v).only(Target.TRADE);
+        num(2, "Knockback", "How strongly knockback counts: it weights every hit AND adds a direct term for who sends the harder knockbacks (sprint hits, W-tap). 0 = ignore",
+            0, 100, 5, "%", i -> i.tradeKbPct, (i, v) -> i.tradeKbPct = v).only(Target.TRADE);
         header(2, "Timing").only(Target.TRADE);
         row(2, "Latency comp", "Measure your own combo rhythm by swing time instead of server-confirm time (no network jitter), and shift the Predict band earlier by your ping so it shows when to CLICK",
             i -> i.tradeLatencyComp ? "ON" : "OFF", (i, d) -> i.tradeLatencyComp = !i.tradeLatencyComp).only(Target.TRADE);
         row(2, "Est. latency", "Smoothed delay between your swing and the server confirming the hit (measured from your hits, read-only)",
             i -> Math.round(TradeTracker.rttTicks() * 50) + "ms", (i, d) -> { }).only(Target.TRADE);
         header(2, "Spacing").only(Target.TRADE);
-        row(2, "Spacing", "Weight of positioning: who is advancing / pushing the other back (knockback included), plus a small bonus for hits landed near max reach. 0 = ignore",
-            i -> i.tradeSpacingPct + "%", (i, d) -> i.tradeSpacingPct = clamp(i.tradeSpacingPct + d * 5, 0, 50)).only(Target.TRADE);
+        num(2, "Spacing", "Weight of positioning: who is advancing / pushing the other back (knockback included), plus a small bonus for hits landed near max reach. 0 = ignore",
+            0, 50, 5, "%", i -> i.tradeSpacingPct, (i, v) -> i.tradeSpacingPct = v).only(Target.TRADE);
         row(2, "Show distance", "Show the distance to your opponent in blocks next to the gauge", i -> i.tradeShowDist ? "ON" : "OFF",
             (i, d) -> i.tradeShowDist = !i.tradeShowDist).only(Target.TRADE);
         header(2, "Display").only(Target.TRADE);
@@ -200,8 +209,8 @@ public class EditorScreen extends Screen {
         row(3, "Snap guides", "Snap to screen edges, center and other items while dragging (hold Ctrl to bypass)",
             i -> cfg().snap ? "ON" : "OFF", (i, d) -> cfg().snap = !cfg().snap);
         header(3, "Detection");
-        row(3, "Reg timeout", "Max ticks to wait for the server to confirm a swing. Raise it on high ping",
-            i -> cfg().confirmTimeoutTicks + "t", (i, d) -> cfg().confirmTimeoutTicks = clamp(cfg().confirmTimeoutTicks + d, 2, 40));
+        num(3, "Reg timeout", "Max ticks to wait for the server to confirm a swing. Raise it on high ping",
+            2, 40, 1, "t", i -> cfg().confirmTimeoutTicks, (i, v) -> cfg().confirmTimeoutTicks = v);
         header(3, "Reset");
         props.add(new Prop(3, "Reset all", "Restore the default lanes and settings (Ctrl+Z can undo)", Kind.ACTION, Edit.NONE,
             i -> confirmReset ? "Click again!" : "Reset", null, null));
@@ -218,6 +227,26 @@ public class EditorScreen extends Screen {
         Prop p = new Prop(pg, n, tip, Kind.NORMAL, Edit.NONE, g, a, null);
         props.add(p);
         return p;
+    }
+
+    /**
+     * 숫자 행. 양 끝 절반 클릭 = 한 단계 증감(Shift = x10), 숫자 글자를 클릭하면 값을 직접 입력(Enter 적용, ESC 취소).
+     * 범위를 벗어난 값은 min/max 로 보정된다.
+     */
+    private Prop num(int pg, String n, String tip, final int min, final int max, final int step, String unit,
+                     final ToIntFunction<Indicator> g, final BiConsumer<Indicator, Integer> s) {
+        final Prop[] ref = new Prop[1];
+        Prop p = new Prop(pg, n, tip, Kind.NUMBER, Edit.NUMBER,
+            i -> edit == Edit.NUMBER && numProp == ref[0] ? buf + "_" : fmtNum(ref[0], g.applyAsInt(i)),
+            (i, d) -> s.accept(i, clamp(g.applyAsInt(i) + d * step, min, max)), null);
+        ref[0] = p;
+        p.min = min; p.max = max; p.step = step; p.unit = unit; p.getI = g; p.setI = s;
+        props.add(p);
+        return p;
+    }
+
+    private static String fmtNum(Prop p, int v) {
+        return v == 0 && p.zeroText != null ? p.zeroText : v + p.unit;
     }
 
     private Prop text(int pg, String n, final Edit target, String tip, final Function<Indicator, String> g) {
@@ -498,7 +527,7 @@ public class EditorScreen extends Screen {
             return;
         }
         boolean hov = in(mx, my, px + 4, y, PANEL_W - 12, ROW_H);
-        boolean editing = edit != Edit.NONE && edit == p.edit;
+        boolean editing = edit != Edit.NONE && edit == p.edit && (p.kind != Kind.NUMBER || p == numProp);
         if (hov) { Gfx.roundRect(px + 4, y, PANEL_W - 12, ROW_H - 1, 3, 0x22FFFFFF); hoverTip = p.tip; }
         Gfx.text(p.name, px + 12, y + 3, C_DIM);
 
@@ -514,6 +543,12 @@ public class EditorScreen extends Screen {
             Gfx.text(">", px + PANEL_W - 12, y + 3, 0xAAFFFFFF);
         }
         Gfx.text(v, vx, y + 3, vc);
+        if (p.kind == Kind.NUMBER && !editing && hov && in(mx, my, vx - 4, y, vw + 8, ROW_H)) {
+            Gfx.rect(vx, y + ROW_H - 2, vx + vw, y + ROW_H - 1, 0xAAFFFFFF); // 입력 가능 표시
+        }
+        if (p.kind == Kind.NUMBER && hov) {
+            hoverTip = "[" + p.min + " ~ " + p.max + "] Click the number to type a value, or the sides to step. " + p.tip;
+        }
         if (p.kind == Kind.COLOR && selected != null) {
             int sx = vx - 14;
             Gfx.rect(sx - 1, y + 1, sx + 9, y + 11, 0xFF000000);
@@ -525,7 +560,15 @@ public class EditorScreen extends Screen {
         String t = hoverTip != null ? hoverTip
             : "Drag: move | Arrows: nudge (Shift x10) | Tab: next | Ctrl+Z/Y: undo/redo | Wheel: scroll | "
               + (cfg().requireShift ? "Shift+" : "") + Keyboard.getKeyName(cfg().openKey) + " / ESC: close";
-        Gfx.text(fit(t, px() - 14), 6, height - 12, hoverTip != null ? C_TEXT : 0x99FFFFFF);
+        int maxW = px() - 14, col = hoverTip != null ? C_TEXT : 0x99FFFFFF;
+        if (Gfx.textWidth(t) <= maxW) { Gfx.text(t, 6, height - 12, col); return; }
+        // 긴 설명은 공백 기준으로 두 줄에 나눠 그린다 (둘째 줄이 넘치면 ..)
+        int cut = t.length();
+        while (cut > 1 && Gfx.textWidth(t.substring(0, cut)) > maxW) cut--;
+        int sp = t.lastIndexOf(' ', cut);
+        if (sp > 0) cut = sp;
+        Gfx.text(t.substring(0, cut).trim(), 6, height - 22, col);
+        Gfx.text(fit(t.substring(cut).trim(), maxW), 6, height - 12, col);
     }
 
     private void spawnDemo() {
@@ -578,8 +621,29 @@ public class EditorScreen extends Screen {
         else if (edit == Edit.BAR) selected.barColor = (selected.barColor & 0xFF000000) | rgb;
     }
 
+    private void startNumEdit(Prop p) {
+        if (p.getI == null || (page < 3 && selected == null)) return;
+        pushUndo();
+        edit = Edit.NUMBER;
+        numProp = p;
+        numFresh = true;
+        buf = String.valueOf(p.getI.applyAsInt(selected));
+    }
+
+    /** 입력한 숫자를 범위로 보정해서 적용 (비었거나 '-' 뿐이면 변경 없음) */
+    private void commitNum() {
+        if (numProp == null || buf.isEmpty() || "-".equals(buf)) return;
+        try {
+            long v = Long.parseLong(buf);
+            numProp.setI.accept(selected, (int) Math.max(numProp.min, Math.min(numProp.max, v)));
+        } catch (NumberFormatException ignored) {
+            // 6자리 제한이라 사실상 도달하지 않음
+        }
+    }
+
     private void stopEdit() {
-        if (edit != Edit.NONE) { edit = Edit.NONE; cfg().save(); }
+        if (edit == Edit.NUMBER) commitNum();
+        if (edit != Edit.NONE) { edit = Edit.NONE; numProp = null; cfg().save(); }
     }
 
     // ----------------------------------------------------------------- 마우스
@@ -652,6 +716,18 @@ public class EditorScreen extends Screen {
         int mult = shift() ? 10 : 1;
         int dir = mx < px + PANEL_W / 2 ? -1 : 1;
         switch (p.kind) {
+            case NUMBER: {
+                String v = p.get.apply(selected);
+                int vw = Gfx.textWidth(v), vx = px + PANEL_W - 14 - vw;
+                if (mx >= vx - 4 && mx < vx + vw + 4) {
+                    startNumEdit(p);          // 숫자 글자 클릭 = 직접 입력
+                } else {
+                    pushUndo();
+                    p.adj.accept(selected, dir * mult);
+                    cfg().save();
+                }
+                break;
+            }
             case TEXT:
                 startEdit(p.edit);
                 break;
@@ -738,6 +814,18 @@ public class EditorScreen extends Screen {
     // ----------------------------------------------------------------- 키보드
     @Override
     public void keyPressed(char c, int code) {
+        if (edit == Edit.NUMBER) {
+            if (code == Keyboard.KEY_RETURN) { stopEdit(); return; }
+            if (code == Keyboard.KEY_ESCAPE) { edit = Edit.NONE; numProp = null; return; } // 취소
+            if (code == Keyboard.KEY_BACK) {
+                buf = numFresh || buf.isEmpty() ? "" : buf.substring(0, buf.length() - 1);
+                numFresh = false;
+            } else if (Character.isDigit(c) || (c == '-' && numProp != null && numProp.min < 0 && (numFresh || buf.isEmpty()))) {
+                if (numFresh) { buf = ""; numFresh = false; }
+                if (buf.length() < 6) buf += c;
+            }
+            return;
+        }
         if (edit != Edit.NONE && selected != null) {
             if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_ESCAPE) { stopEdit(); return; }
             if (code == Keyboard.KEY_BACK) {
