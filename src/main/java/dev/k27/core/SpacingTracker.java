@@ -9,6 +9,9 @@ public final class SpacingTracker {
 
     private static Entity opponent;
 
+    /** 현재 교전 상대 (없으면 null) */
+    public static Entity opponent() { return valid() ? opponent : null; }
+
     /** 내가 힛을 인정받은 대상이 이번 교전의 상대 */
     public static void setOpponent(Entity e) {
         if (e != null && e != Mc.player()) opponent = e;

@@ -42,8 +42,9 @@ public class EditorScreen extends Screen {
     private static final int C_ON = 0xFF6BE675, C_OFF = 0xFFE66B6B;
 
     // ---- 레이아웃
-    private static final int PANEL_W = 176, ROW_H = 13, LANE_ROWS = 4, SNAP = 4;
-    private static final int LIST_Y = 40, TABS_Y = 96, ROWS_TOP = 113;
+    private static final int PANEL_W = 176, ROW_H = 13, LANE_ROWS = 3, SNAP = 4;
+    private static final int LIST_Y = 55, TABS_Y = 98, ROWS_TOP = 115;
+    private static final int BTN_W = (PANEL_W - 8 - 6) / 3, BTN_W4 = (PANEL_W - 8 - 9) / 4;
     private static final String[] TABS = { "Layout", "Style", "Label", "Global" };
 
     private static final int[] PALETTE = {
@@ -55,7 +56,7 @@ public class EditorScreen extends Screen {
 
     private enum Kind { HEADER, NORMAL, NUMBER, COLOR, TEXT, ACTION }
     /** 이 행이 어느 종류의 항목(레인/트레이드 게이지)에 표시되는지 */
-    private enum Target { BOTH, LANE, TRADE }
+    private enum Target { BOTH, LANE, TRADE, SPEED, ADVISOR }
     private enum Edit { NONE, NAME, LABEL, DEALT, CRIT, SPRINT, TAKEN, BAR, NUMBER }
 
     private static final class Prop {
@@ -68,13 +69,15 @@ public class EditorScreen extends Screen {
         final ToIntFunction<Indicator> color;
         Target tgt = Target.BOTH;
         // NUMBER 행: 직접 입력 가능한 정수
-        int min, max, step;
+        int min, max, step, decimals;
         String unit = "", zeroText;
         ToIntFunction<Indicator> getI;
         BiConsumer<Indicator, Integer> setI;
 
         Prop only(Target t) { this.tgt = t; return this; }
         Prop zero(String t) { this.zeroText = t; return this; }
+        /** 값을 10^d 배 한 정수로 저장하고 소수 d 자리로 표시/입력 */
+        Prop dec(int d) { this.decimals = d; return this; }
 
         Prop(int page, String name, String tip, Kind kind, Edit edit, Function<Indicator, String> get,
              BiConsumer<Indicator, Integer> adj, ToIntFunction<Indicator> color) {
@@ -118,8 +121,8 @@ public class EditorScreen extends Screen {
         header(0, "Behavior");
         row(0, "Source", "Which hits appear: DEALT, TAKEN or BOTH", i -> i.source.name(), (i, d) -> i.source = cycle(i.source, d))
             .only(Target.LANE);
-        row(0, "Direction", "Direction notes travel from the start of the bar", i -> i.direction.name(), (i, d) -> i.direction = cycle(i.direction, d))
-            .only(Target.LANE);
+        row(0, "Direction", "Rotate in 90 degree steps (or use the Rotate button / R). Lanes: the way notes travel. Gauge and speedometer: the side the fill grows to, where the text sits",
+            i -> i.direction.name(), (i, d) -> rotateItem(i, d > 0));
         num(0, "Scroll ms", "Time a note needs to cross the whole bar (Shift = x10)", 200, 5000, 100, "ms", i -> i.scrollMs, (i, v) -> i.scrollMs = v)
             .only(Target.LANE);
         num(0, "Idle hide", "Hide after N seconds without hits (OFF = always visible)", 0, 30, 1, "s", i -> i.idleHideSec, (i, v) -> i.idleHideSec = v)
@@ -202,6 +205,65 @@ public class EditorScreen extends Screen {
         color(2, "Trail color", Edit.TAKEN, "Gauge color when you are behind", i -> i.takenColor & 0xFFFFFF,
             (i, d) -> i.takenColor = 0xFF000000 | nextFrom(PALETTE, i.takenColor & 0xFFFFFF, d)).only(Target.TRADE);
 
+        // ================= Advisor (ADVISOR 트레이드/힛 타이밍) =================
+        header(2, "Model").only(Target.ADVISOR);
+        num(2, "Reach", "Attack reach measured center to center. Vanilla is 3.0 to the hitbox edge, so about 3.2 here. Lower it to play safe",
+            250, 400, 5, "", i -> i.advReach, (i, v) -> i.advReach = v).dec(2).only(Target.ADVISOR);
+        num(2, "Opp reaction", "Ticks the opponent needs to hit you once they can (0 = instantly, 2 = typical)",
+            0, 6, 1, "t", i -> i.advOppDelay, (i, v) -> i.advOppDelay = v).only(Target.ADVISOR);
+        num(2, "Resprint", "Ticks to start sprinting again after a sprint hit or releasing sprint. 1 = sprint key held, 3-4 = double-tap W",
+            1, 8, 1, "t", i -> i.advResprint, (i, v) -> i.advResprint = v).only(Target.ADVISOR);
+        num(2, "Horizon", "How many ticks ahead the simulation looks when comparing options (longer favors combos)",
+            20, 50, 5, "t", i -> i.advHorizon, (i, v) -> i.advHorizon = v).only(Target.ADVISOR);
+        row(2, "Latency comp", "Move the recommended click earlier by half your ping so the hit arrives on time (ping is measured from your own hits)",
+            i -> i.advLatencyComp ? "ON" : "OFF", (i, d) -> i.advLatencyComp = !i.advLatencyComp).only(Target.ADVISOR);
+        header(2, "Display").only(Target.ADVISOR);
+        num(2, "Timeline span", "How many ticks the bar shows (top strip: when you can hit, bottom strip: when they can hit you)",
+            10, 30, 1, "t", i -> i.advSpan, (i, v) -> i.advSpan = v).only(Target.ADVISOR);
+        row(2, "Show tag", "Show FREE / TRADE / RISK / SELECT / SPACE next to the advice", i -> i.advShowTag ? "ON" : "OFF",
+            (i, d) -> i.advShowTag = !i.advShowTag).only(Target.ADVISOR);
+        row(2, "Show hint", "Show SPRINT / NO SPRINT / W-TAP / BACK hints", i -> i.advShowHint ? "ON" : "OFF",
+            (i, d) -> i.advShowHint = !i.advShowHint).only(Target.ADVISOR);
+        color(2, "My window", Edit.DEALT, "Color of the ticks where you can hit them", i -> i.dealtColor & 0xFFFFFF,
+            (i, d) -> i.dealtColor = 0xFF000000 | nextFrom(PALETTE, i.dealtColor & 0xFFFFFF, d)).only(Target.ADVISOR);
+        color(2, "Their window", Edit.TAKEN, "Color of the ticks where they can hit you", i -> i.takenColor & 0xFFFFFF,
+            (i, d) -> i.takenColor = 0xFF000000 | nextFrom(PALETTE, i.takenColor & 0xFFFFFF, d)).only(Target.ADVISOR);
+        color(2, "Click marker", Edit.SPRINT, "Color of the marker showing when to click", i -> i.sprintColor & 0xFFFFFF,
+            (i, d) -> i.sprintColor = 0xFF000000 | nextFrom(PALETTE, i.sprintColor & 0xFFFFFF, d)).only(Target.ADVISOR);
+
+        // ================= Speed (SPEED 속도계) =================
+        header(2, "Velocity").only(Target.SPEED);
+        row(2, "Relative", "ON: speed along the direction you are facing (strafing reads lower, walking backwards negative). OFF: raw speed in any direction",
+            i -> i.speedRelative ? "ON" : "OFF", (i, d) -> i.speedRelative = !i.speedRelative).only(Target.SPEED);
+        row(2, "3D (vertical)", "Include vertical movement. With Relative ON your pitch counts too, so looking down while falling reads as forward",
+            i -> i.speedVertical ? "ON" : "OFF", (i, d) -> i.speedVertical = !i.speedVertical).only(Target.SPEED);
+        num(2, "Speed scale", "Manual scale for speed effects, e.g. about 120% with Speed I. 100% = vanilla speeds",
+            25, 400, 5, "%", i -> i.speedScalePct, (i, v) -> i.speedScalePct = v).only(Target.SPEED);
+        row(2, "Smooth", "Ease the bar between ticks so it does not jitter", i -> i.speedSmooth ? "ON" : "OFF",
+            (i, d) -> i.speedSmooth = !i.speedSmooth).only(Target.SPEED);
+        header(2, "Anchors (blocks/s)").only(Target.SPEED);
+        num(2, "Crouch", "Speed shown at the crouch mark (vanilla 1.30)", 10, 1500, 10, "", i -> i.speedCrouch,
+            (i, v) -> { i.speedCrouch = v; i.sanitize(); }).dec(2).only(Target.SPEED);
+        num(2, "Walk", "Speed shown at the walk mark (vanilla 4.32)", 20, 3000, 10, "", i -> i.speedWalk,
+            (i, v) -> { i.speedWalk = v; i.sanitize(); }).dec(2).only(Target.SPEED);
+        num(2, "Sprint", "Speed that fills the bar completely (vanilla 5.61)", 30, 4000, 10, "", i -> i.speedSprint,
+            (i, v) -> { i.speedSprint = v; i.sanitize(); }).dec(2).only(Target.SPEED);
+        num(2, "Max", "Speed that fills the overspeed layer completely (vanilla 9.60)", 40, 9000, 10, "", i -> i.speedMax,
+            (i, v) -> { i.speedMax = v; i.sanitize(); }).dec(2).only(Target.SPEED);
+        header(2, "Display").only(Target.SPEED);
+        row(2, "Show speed", "Show the speed in blocks/s next to the bar, colored by how fast you are", i -> i.speedShowText ? "ON" : "OFF",
+            (i, d) -> i.speedShowText = !i.speedShowText).only(Target.SPEED);
+        row(2, "Show accel", "Also show acceleration (change of speed, blocks/s per second)", i -> i.speedShowAccel ? "ON" : "OFF",
+            (i, d) -> i.speedShowAccel = !i.speedShowAccel).only(Target.SPEED);
+        row(2, "Tick marks", "Small marks on the bar at the crouch and walk speeds", i -> i.speedMarks ? "ON" : "OFF",
+            (i, d) -> i.speedMarks = !i.speedMarks).only(Target.SPEED);
+        color(2, "Forward color", Edit.DEALT, "Bar color while moving forward", i -> i.dealtColor & 0xFFFFFF,
+            (i, d) -> i.dealtColor = 0xFF000000 | nextFrom(PALETTE, i.dealtColor & 0xFFFFFF, d)).only(Target.SPEED);
+        color(2, "Backward color", Edit.TAKEN, "Bar color while moving backward", i -> i.takenColor & 0xFFFFFF,
+            (i, d) -> i.takenColor = 0xFF000000 | nextFrom(PALETTE, i.takenColor & 0xFFFFFF, d)).only(Target.SPEED);
+        color(2, "Overspeed color", Edit.CRIT, "Color of the extra layer when you go faster than sprinting", i -> i.critColor & 0xFFFFFF,
+            (i, d) -> i.critColor = 0xFF000000 | nextFrom(PALETTE, i.critColor & 0xFFFFFF, d)).only(Target.SPEED);
+
         // ================= Global =================
         header(3, "HUD");
         row(3, "HUD enabled", "Master switch for everything (hit tracking keeps running)",
@@ -245,8 +307,12 @@ public class EditorScreen extends Screen {
         return p;
     }
 
+    private static String rawNum(Prop p, int v) {
+        return p.decimals > 0 ? String.format(java.util.Locale.ROOT, "%." + p.decimals + "f", v / Math.pow(10, p.decimals)) : String.valueOf(v);
+    }
+
     private static String fmtNum(Prop p, int v) {
-        return v == 0 && p.zeroText != null ? p.zeroText : v + p.unit;
+        return v == 0 && p.zeroText != null ? p.zeroText : rawNum(p, v) + p.unit;
     }
 
     private Prop text(int pg, String n, final Edit target, String tip, final Function<Indicator, String> g) {
@@ -299,16 +365,27 @@ public class EditorScreen extends Screen {
     }
 
     private String tabName(int t) {
-        return t == 2 && selected != null && selected.kind == Indicator.Kind.TRADE ? "Trade" : TABS[t];
+        if (t == 2 && selected != null) {
+            if (selected.kind == Indicator.Kind.TRADE) return "Trade";
+            if (selected.kind == Indicator.Kind.SPEED) return "Speed";
+            if (selected.kind == Indicator.Kind.ADVISOR) return "Advisor";
+        }
+        return TABS[t];
     }
 
     private int px() { return width - PANEL_W - 4; }
+    // 윗줄 4개(+Lane +Gauge +Speed +Adv), 아랫줄 3개(Rotate Dup Del)
+    private static int btnW(int k) { return k < 4 ? BTN_W4 : BTN_W; }
+    private static int btnX(int px, int k) { return px + 4 + (k < 4 ? k * (BTN_W4 + 3) : (k - 4) * (BTN_W + 3)); }
+    private static int btnY(int k) { return k < 4 ? 22 : 38; }
     private int rowsBottom() { return height - 24; }
     private int visRows() { return Math.max(1, (rowsBottom() - ROWS_TOP) / ROW_H); }
 
     private List<Prop> items() {
         List<Prop> l = new ArrayList<Prop>();
-        Target want = selected != null && selected.kind == Indicator.Kind.TRADE ? Target.TRADE : Target.LANE;
+        Target want = selected == null ? Target.LANE
+            : (selected.kind == Indicator.Kind.TRADE ? Target.TRADE : (selected.kind == Indicator.Kind.SPEED ? Target.SPEED
+                : (selected.kind == Indicator.Kind.ADVISOR ? Target.ADVISOR : Target.LANE)));
         for (Prop p : props) {
             if (p.page == page && (p.tgt == Target.BOTH || p.tgt == want)) l.add(p);
         }
@@ -359,13 +436,49 @@ public class EditorScreen extends Screen {
         cfg().save();
     }
 
-    private boolean hasGauge() {
-        for (Indicator i : cfg().indicators) if (i.kind == Indicator.Kind.TRADE) return true;
+    private boolean hasKind(Indicator.Kind k) {
+        for (Indicator i : cfg().indicators) if (i.kind == k) return true;
         return false;
     }
 
+    private void addAdvisor() {
+        if (cfg().indicators.size() >= K27Config.MAX_LANES || hasKind(Indicator.Kind.ADVISOR)) return;
+        pushUndo();
+        Indicator ad = K27Config.newAdvisor();
+        cfg().indicators.add(ad);
+        selected = ad;
+        propScroll = 0;
+        cfg().save();
+    }
+
+    private void addSpeed() {
+        if (cfg().indicators.size() >= K27Config.MAX_LANES || hasKind(Indicator.Kind.SPEED)) return;
+        pushUndo();
+        Indicator sm = K27Config.newSpeedMeter();
+        cfg().indicators.add(sm);
+        selected = sm;
+        propScroll = 0;
+        cfg().save();
+    }
+
+    /** 항목을 90도 회전. 화면에서 차지하는 영역의 중심은 그대로 둔다 (undo/저장은 호출하는 쪽에서) */
+    private void rotateItem(Indicator i, boolean clockwise) {
+        i.layout(width, height);
+        float cx = i.rx + i.sw() / 2f, cy = i.ry + i.sh() / 2f;
+        if (clockwise) i.rotateCw(); else i.rotateCcw();
+        i.setAbs(cx - i.sw() / 2f, cy - i.sh() / 2f, width, height);
+    }
+
+    /** 선택한 항목을 90도 시계 방향으로 회전 (버튼 / R 키) */
+    private void rotateSelected() {
+        if (selected == null) return;
+        pushUndo();
+        rotateItem(selected, true);
+        cfg().save();
+    }
+
     private void addGauge() {
-        if (cfg().indicators.size() >= K27Config.MAX_LANES || hasGauge()) return;
+        if (cfg().indicators.size() >= K27Config.MAX_LANES || hasKind(Indicator.Kind.TRADE)) return;
         pushUndo();
         Indicator g = K27Config.newGauge();
         g.y = 60 + 28 * cfg().indicators.size();
@@ -439,18 +552,20 @@ public class EditorScreen extends Screen {
         button(px + PANEL_W - 62, 6, 36, 12, "Demo", demo, mx, my, demo ? 0xFF2D5A3A : C_BTN);
         button(px + PANEL_W - 22, 6, 16, 12, "x", true, mx, my, 0xFF5A2D2D);
 
-        // Add / Dup / Del
-        int bw = (PANEL_W - 8 - 9) / 4;
+        // 버튼 2줄: [+Lane][+Gauge][+Speed] / [Rotate][Dup][Del]
         boolean canAdd = cfg().indicators.size() < K27Config.MAX_LANES;
         boolean canDup = canAdd && selected != null && selected.kind == Indicator.Kind.LANE;
-        button(px + 4, 22, bw, 14, "+Lane", canAdd, mx, my, C_BTN);
-        button(px + 4 + (bw + 3), 22, bw, 14, "+Gauge", canAdd && !hasGauge(), mx, my, C_BTN);
-        button(px + 4 + 2 * (bw + 3), 22, bw, 14, "Dup", canDup, mx, my, C_BTN);
-        button(px + 4 + 3 * (bw + 3), 22, bw, 14, "Del", selected != null, mx, my, C_BTN);
-        if (in(mx, my, px + 4, 22, bw, 14)) hoverTip = "Add a new lane (max " + K27Config.MAX_LANES + " items)";
-        else if (in(mx, my, px + 4 + (bw + 3), 22, bw, 14)) hoverTip = "Add the trade advantage gauge (only one)";
-        else if (in(mx, my, px + 4 + 2 * (bw + 3), 22, bw, 14)) hoverTip = "Duplicate the selected lane (Ctrl+D)";
-        else if (in(mx, my, px + 4 + 3 * (bw + 3), 22, bw, 14)) hoverTip = "Delete the selected item (Delete)";
+        String[] bl = { "+Lane", "+Gauge", "+Speed", "+Adv", "Rotate", "Dup", "Del" };
+        boolean[] be = { canAdd, canAdd && !hasKind(Indicator.Kind.TRADE), canAdd && !hasKind(Indicator.Kind.SPEED),
+                         canAdd && !hasKind(Indicator.Kind.ADVISOR), selected != null, canDup, selected != null };
+        String[] bt = { "Add a new lane (max " + K27Config.MAX_LANES + " items)", "Add the trade advantage gauge (only one)",
+                        "Add the XP-bar style speedometer (only one)", "Add the trade / hit timing advisor (only one)",
+                        "Rotate the selected item 90 degrees clockwise (R)",
+                        "Duplicate the selected lane (Ctrl+D)", "Delete the selected item (Delete)" };
+        for (int k = 0; k < 7; k++) {
+            button(btnX(px, k), btnY(k), btnW(k), 14, bl[k], be[k], mx, my, C_BTN);
+            if (in(mx, my, btnX(px, k), btnY(k), btnW(k), 14)) hoverTip = bt[k];
+        }
 
         drawLaneList(px, mx, my);
 
@@ -501,7 +616,7 @@ public class EditorScreen extends Screen {
             Gfx.outline(lx + 4, y + 2, 9, 9, C_DIM);
             if (i.enabled) Gfx.rect(lx + 6, y + 4, lx + 11, y + 9, C_ON);
             Gfx.text(fit(i.name, lw - 60), lx + 18, y + 3, sel ? C_TEXT : C_DIM);
-            String tag = i.kind == Indicator.Kind.TRADE ? "TR"
+            String tag = i.kind == Indicator.Kind.TRADE ? "TR" : i.kind == Indicator.Kind.SPEED ? "SP" : i.kind == Indicator.Kind.ADVISOR ? "AD"
                 : (i.style == Indicator.Style.XP_BAR ? "XP" : (i.style == Indicator.Style.CLASSIC ? "CLS" : "OC"));
             Gfx.text(tag, lx + lw - 10 - Gfx.textWidth(tag), y + 3, 0x66FFFFFF);
             if (hov) hoverTip = "Click to select | checkbox toggles visibility";
@@ -547,7 +662,7 @@ public class EditorScreen extends Screen {
             Gfx.rect(vx, y + ROW_H - 2, vx + vw, y + ROW_H - 1, 0xAAFFFFFF); // 입력 가능 표시
         }
         if (p.kind == Kind.NUMBER && hov) {
-            hoverTip = "[" + p.min + " ~ " + p.max + "] Click the number to type a value, or the sides to step. " + p.tip;
+            hoverTip = "[" + rawNum(p, p.min) + " ~ " + rawNum(p, p.max) + "] Click the number to type a value, or the sides to step. " + p.tip;
         }
         if (p.kind == Kind.COLOR && selected != null) {
             int sx = vx - 14;
@@ -627,14 +742,14 @@ public class EditorScreen extends Screen {
         edit = Edit.NUMBER;
         numProp = p;
         numFresh = true;
-        buf = String.valueOf(p.getI.applyAsInt(selected));
+        buf = rawNum(p, p.getI.applyAsInt(selected));
     }
 
     /** 입력한 숫자를 범위로 보정해서 적용 (비었거나 '-' 뿐이면 변경 없음) */
     private void commitNum() {
-        if (numProp == null || buf.isEmpty() || "-".equals(buf)) return;
+        if (numProp == null || buf.isEmpty() || "-".equals(buf) || ".".equals(buf)) return;
         try {
-            long v = Long.parseLong(buf);
+            long v = Math.round(Double.parseDouble(buf) * Math.pow(10, numProp.decimals));
             numProp.setI.accept(selected, (int) Math.max(numProp.min, Math.min(numProp.max, v)));
         } catch (NumberFormatException ignored) {
             // 6자리 제한이라 사실상 도달하지 않음
@@ -673,12 +788,19 @@ public class EditorScreen extends Screen {
         if (in(mx, my, px + PANEL_W - 62, 6, 36, 12)) { demo = !demo; return; }
         if (in(mx, my, px + PANEL_W - 22, 6, 16, 12)) { closeEditor(); return; }
 
-        // Add / Dup / Del
-        int bw = (PANEL_W - 8 - 9) / 4;
-        if (in(mx, my, px + 4, 22, bw, 14)) { addLane(); return; }
-        if (in(mx, my, px + 4 + (bw + 3), 22, bw, 14)) { addGauge(); return; }
-        if (in(mx, my, px + 4 + 2 * (bw + 3), 22, bw, 14)) { duplicateSelected(); return; }
-        if (in(mx, my, px + 4 + 3 * (bw + 3), 22, bw, 14)) { deleteSelected(); return; }
+        for (int k = 0; k < 7; k++) {
+            if (!in(mx, my, btnX(px, k), btnY(k), btnW(k), 14)) continue;
+            switch (k) {
+                case 0: addLane(); break;
+                case 1: addGauge(); break;
+                case 2: addSpeed(); break;
+                case 3: addAdvisor(); break;
+                case 4: rotateSelected(); break;
+                case 5: duplicateSelected(); break;
+                default: deleteSelected(); break;
+            }
+            return;
+        }
 
         // 레인 목록
         if (in(mx, my, px + 4, LIST_Y, PANEL_W - 8, LANE_ROWS * ROW_H)) {
@@ -820,9 +942,10 @@ public class EditorScreen extends Screen {
             if (code == Keyboard.KEY_BACK) {
                 buf = numFresh || buf.isEmpty() ? "" : buf.substring(0, buf.length() - 1);
                 numFresh = false;
-            } else if (Character.isDigit(c) || (c == '-' && numProp != null && numProp.min < 0 && (numFresh || buf.isEmpty()))) {
+            } else if (Character.isDigit(c) || (c == '-' && numProp != null && numProp.min < 0 && (numFresh || buf.isEmpty()))
+                    || (c == '.' && numProp != null && numProp.decimals > 0 && (numFresh || !buf.contains(".")))) {
                 if (numFresh) { buf = ""; numFresh = false; }
-                if (buf.length() < 6) buf += c;
+                if (buf.length() < 8) buf += c;
             }
             return;
         }
@@ -845,6 +968,7 @@ public class EditorScreen extends Screen {
             if (code == Keyboard.KEY_D) { duplicateSelected(); return; }
         }
         if (code == Keyboard.KEY_ESCAPE) { closeEditor(); return; }
+        if (code == Keyboard.KEY_R && !ctrl()) { rotateSelected(); return; }
         if (code == Keyboard.KEY_DELETE) { deleteSelected(); return; }
         if (code == Keyboard.KEY_TAB) {
             List<Indicator> l = cfg().indicators;

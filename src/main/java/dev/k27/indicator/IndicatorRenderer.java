@@ -4,7 +4,10 @@ import dev.k27.K27Mod;
 import dev.k27.compat.Mc;
 import dev.k27.config.K27Config;
 import dev.k27.core.Note;
+import dev.k27.core.Advisor;
+import dev.k27.core.AdvisorTracker;
 import dev.k27.core.Spacing;
+import dev.k27.core.Speedometer;
 import dev.k27.core.TradeTracker;
 import dev.k27.gui.EditorScreen;
 import dev.k27.render.Gfx;
@@ -50,6 +53,8 @@ public final class IndicatorRenderer {
             GL11.glTranslatef(ind.rx, ind.ry, 0f);
             GL11.glScalef(ind.s(), ind.s(), 1f);
             if (ind.kind == Indicator.Kind.TRADE) renderTrade(ind, now, editor);
+            else if (ind.kind == Indicator.Kind.SPEED) renderSpeed(ind, now, editor);
+            else if (ind.kind == Indicator.Kind.ADVISOR) renderAdvisor(ind, now, editor);
             else render(ind, now);
             GL11.glPopMatrix();
         }
@@ -58,6 +63,8 @@ public final class IndicatorRenderer {
     private static boolean isIdle(Indicator ind, long now) {
         long limit = ind.idleHideSec * 1_000_000_000L;
         if (ind.kind == Indicator.Kind.TRADE) return now - TradeTracker.lastEventNanos > limit;
+        if (ind.kind == Indicator.Kind.SPEED) return now - Speedometer.lastMoveNanos > limit;
+        if (ind.kind == Indicator.Kind.ADVISOR) return now - AdvisorTracker.lastRecNanos > limit;
         return ind.entries.isEmpty() && now - ind.lastHitNanos > limit;
     }
 
@@ -83,7 +90,7 @@ public final class IndicatorRenderer {
 
     // ------------------------------------------------------------ 바 (스타일별, 로컬 좌표)
     private static void drawBar(Indicator ind) {
-        int w = ind.barW(), h = ind.h();
+        int w = ind.barW(), h = ind.barH();
         switch (ind.style) {
             case XP_BAR: {
                 // 마크 경험치바 느낌: 검은 테두리 + 어두운 빈 바 + 위/아래 음영
@@ -236,6 +243,80 @@ public final class IndicatorRenderer {
         else Gfx.rect(0, lo, ind.thickness, hi, col);
     }
 
+    // ------------------------------------------------------------ 모듈 공통: 축 좌표, 글자
+    /**
+     * 바 로컬 좌표의 사각형. s 는 "양의 방향" 축 좌표(0 = 음의 끝, length = 양의 끝)이고,
+     * 방향(RIGHT/LEFT/DOWN/UP)에 따라 x 또는 y 로 매핑된다 → 회전 시 채움이 가야 할 쪽으로 자란다.
+     */
+    private static float[] axisRect(Indicator ind, float s0, float s1) {
+        float len = ind.length;
+        switch (ind.direction) {
+            case RIGHT: return new float[] { s0, 0, s1, ind.thickness };
+            case LEFT:  return new float[] { len - s1, 0, len - s0, ind.thickness };
+            case DOWN:  return new float[] { 0, s0, ind.thickness, s1 };
+            default:    return new float[] { 0, len - s1, ind.thickness, len - s0 };
+        }
+    }
+
+    /** axisRect 에 교차 방향(두께 쪽) 구간 c0..c1 을 더한 버전. 막대를 두 줄로 나눠 쓸 때 사용 */
+    private static float[] axisRect2(Indicator ind, float s0, float s1, float c0, float c1) {
+        float len = ind.length;
+        switch (ind.direction) {
+            case RIGHT: return new float[] { s0, c0, s1, c1 };
+            case LEFT:  return new float[] { len - s1, c0, len - s0, c1 };
+            case DOWN:  return new float[] { c0, s0, c1, s1 };
+            default:    return new float[] { c0, len - s1, c1, len - s0 };
+        }
+    }
+
+    private static void fillAxis2(Indicator ind, float s0, float s1, float c0, float c1, int col) {
+        float[] r = axisRect2(ind, s0, s1, c0, c1);
+        Gfx.rect(r[0], r[1], r[2], r[3], col);
+    }
+
+    private static void blockAxis(Indicator ind, float s0, float s1, int col) {
+        float[] r = axisRect(ind, s0, s1);
+        drawBlock(ind, r[0], r[1], r[2], r[3], col);
+    }
+
+    private static void lineAxis(Indicator ind, float s, int col) {
+        float[] r = axisRect(ind, s, s + 1);
+        Gfx.rect(r[0], r[1], r[2], r[3], col);
+    }
+
+    /** 모듈 글자 조각: 글자 또는 화살표 */
+    private static final class Seg {
+        static final int TEXT = 2;
+        final String text;
+        final int color, arrow;
+        Seg(String t, int c) { text = t; color = c; arrow = TEXT; }
+        Seg(int dir, int c) { text = null; color = c; arrow = dir; }
+        int width() { return arrow != TEXT ? 9 : Gfx.textWidth(text) + 4; }
+    }
+
+    /** 글자는 바의 "양의 쪽 끝"에 붙고, 글자 자체는 항상 똑바로 그린다 (상자 좌표) */
+    private static void drawModuleText(Indicator ind, java.util.List<Seg> segs) {
+        if (segs.isEmpty() || ind.textLen() <= 0) return;
+        int total = -4;
+        for (Seg sg : segs) total += sg.width();
+        float x, ty;
+        switch (ind.direction) {
+            case RIGHT: x = ind.barW() + 5; ty = (ind.barH() - 8) / 2f; break;
+            case LEFT:  x = ind.textLen() - 5 - total; ty = (ind.barH() - 8) / 2f; break;
+            case DOWN:  x = (ind.w() - total) / 2f; ty = ind.barH() + 3; break;
+            default:    x = (ind.w() - total) / 2f; ty = 1; break;
+        }
+        for (Seg sg : segs) {
+            if (sg.arrow != Seg.TEXT) drawArrow(x, ty + 4, sg.arrow, sg.color);
+            else Gfx.text(sg.text, x, ty, sg.color);
+            x += sg.width();
+        }
+    }
+
+    private static String fmt(double v, int decimals) {
+        return String.format(java.util.Locale.ROOT, "%." + decimals + "f", v);
+    }
+
     // ------------------------------------------------------------ 트레이드 우세 게이지
     private static void renderTrade(Indicator ind, long now, boolean editor) {
         double g, mom, pm, po, dist;
@@ -252,35 +333,151 @@ public final class IndicatorRenderer {
         float spd = Math.max(0.5f, ind.tradeSpeedPct / 100f);
         ind.shownGauge += ((float) g - ind.shownGauge) * (1f - (float) Math.exp(-dt * spd / 0.08f));
 
+        GL11.glPushMatrix();
+        GL11.glTranslatef(ind.barX(), ind.barY(), 0f);
         drawBar(ind);
-        int w = ind.barW(), h = ind.h();
-        float half = w / 2f;
+        float len = ind.length, half = len / 2f;
         float fill = Math.max(-1f, Math.min(1f, ind.shownGauge)) * (half - 1);
-        if (fill > 0.5f) drawBlock(ind, half, 0, half + fill, h, ap(ind, ind.dealtColor));
-        else if (fill < -0.5f) drawBlock(ind, half + fill, 0, half, h, ap(ind, ind.takenColor));
-        Gfx.rect(half, 0, half + 1, h, ap(ind, 0xAAFFFFFF)); // 중앙(동등) 표시
+        if (fill > 0.5f) blockAxis(ind, half, half + fill, ap(ind, ind.dealtColor));
+        else if (fill < -0.5f) blockAxis(ind, half + fill, half, ap(ind, ind.takenColor));
+        lineAxis(ind, half, ap(ind, 0xAAFFFFFF)); // 중앙(동등) 표시
+        GL11.glPopMatrix();
 
-        float tx = w + 5, ty = (h - 8) / 2f;
+        java.util.List<Seg> segs = new java.util.ArrayList<Seg>();
         if (ind.tradeShowArrow) {
             int dir = mom > 0.15 ? 1 : (mom < -0.15 ? -1 : 0);
-            int col = dir > 0 ? ind.dealtColor : (dir < 0 ? ind.takenColor : 0xFF9A9AB4);
-            drawArrow(tx, h / 2f, dir, ap(ind, col));
-            tx += 9;
+            segs.add(new Seg(dir, ap(ind, dir > 0 ? ind.dealtColor : (dir < 0 ? ind.takenColor : 0xFF9A9AB4))));
         }
         if (ind.tradeShowProb) {
-            String a = Double.isNaN(pm) ? "--" : Math.round(pm * 100) + "%";
-            Gfx.text(a, tx, ty, ap(ind, Double.isNaN(pm) ? 0x99FFFFFF : ind.dealtColor));
-            tx += Gfx.textWidth(a) + 4;
-            if (!Double.isNaN(po)) {
-                String b = Math.round(po * 100) + "%";
-                Gfx.text(b, tx, ty, ap(ind, ind.takenColor));
-                tx += Gfx.textWidth(b) + 4;
-            }
+            segs.add(new Seg(Double.isNaN(pm) ? "--" : Math.round(pm * 100) + "%",
+                ap(ind, Double.isNaN(pm) ? 0x99FFFFFF : ind.dealtColor)));
+            if (!Double.isNaN(po)) segs.add(new Seg(Math.round(po * 100) + "%", ap(ind, ind.takenColor)));
         }
         if (ind.tradeShowDist) {
-            String d = Double.isNaN(dist) ? "--" : (Math.round(dist * 10) / 10.0) + "m";
-            Gfx.text(d, tx, ty, ap(ind, 0xFFC8C8D8));
+            segs.add(new Seg(Double.isNaN(dist) ? "--" : (Math.round(dist * 10) / 10.0) + "m", ap(ind, 0xFFC8C8D8)));
         }
+        drawModuleText(ind, segs);
+    }
+
+    // ------------------------------------------------------------ 트레이드/힛 타이밍 어드바이저
+    private static void renderAdvisor(Indicator ind, long now, boolean editor) {
+        Advisor.Rec r = editor ? Advisor.preview(now) : AdvisorTracker.rec;
+        GL11.glPushMatrix();
+        GL11.glTranslatef(ind.barX(), ind.barY(), 0f);
+        drawBar(ind);
+        float len = ind.length, thick = ind.thickness, half = thick / 2f;
+        if (r != null && r.meOpen.length > 0) {
+            int span = r.meOpen.length;
+            float cell = len / span;
+            for (int i = 0; i < span; i++) {
+                if (r.meOpen[i]) fillAxis2(ind, i * cell, (i + 1) * cell, 1, half, ap(ind, ind.dealtColor));        // 위 줄: 내가 칠 수 있는 틱
+                if (r.oppOpen[i]) fillAxis2(ind, i * cell, (i + 1) * cell, half, thick - 1, ap(ind, ind.takenColor)); // 아래 줄: 상대가 나를 칠 수 있는 틱
+            }
+            for (int i = 5; i < span; i += 5) fillAxis2(ind, i * cell, i * cell + 1, 0, thick, ap(ind, 0x44FFFFFF)); // 5틱 눈금
+            if (r.act == Advisor.Act.HIT || r.act == Advisor.Act.WAIT) {                                            // 클릭할 시점
+                float s = Math.min(r.swingIn, span - 1) * cell;
+                fillAxis2(ind, s, s + Math.max(2f, cell * 0.8f), 0, thick, ap(ind, ind.sprintColor));
+            }
+        }
+        GL11.glPopMatrix();
+
+        java.util.List<Seg> segs = new java.util.ArrayList<Seg>();
+        if (r == null || r.act == Advisor.Act.IDLE) {
+            segs.add(new Seg("--", ap(ind, 0x99FFFFFF)));
+        } else {
+            String main; int mc;
+            if (r.act == Advisor.Act.HIT) { main = "HIT NOW"; mc = ind.dealtColor; }
+            else if (r.act == Advisor.Act.WAIT) { main = "WAIT " + r.swingIn + "t"; mc = 0xFFFFFF55; }
+            else { main = "HOLD"; mc = 0xFFFFAA00; }
+            segs.add(new Seg(main, ap(ind, mc)));
+            if (ind.advShowTag && !r.reason.isEmpty()) {
+                int tc = "FREE".equals(r.reason) ? ind.dealtColor : "TRADE".equals(r.reason) ? 0xFFFFFF55
+                    : "RISK".equals(r.reason) ? ind.takenColor : "SELECT".equals(r.reason) ? 0xFFFFAA00
+                    : "SPACE".equals(r.reason) ? 0xFF55FFFF : 0xFF9A9AB4;
+                segs.add(new Seg(r.reason, ap(ind, tc)));
+            }
+            if (ind.advShowHint) {
+                String hint = null;
+                if (r.act == Advisor.Act.HOLD) hint = r.holdTicks > 0 ? "BACK " + r.holdTicks + "t" : null;
+                else if (r.needWtap) hint = "W-TAP";
+                else if (r.stopSprint) hint = "NO SPRINT";
+                else if (r.sprintHit) hint = "SPRINT";
+                if (hint != null) segs.add(new Seg(hint, ap(ind, 0xFFC8C8D8)));
+            }
+        }
+        drawModuleText(ind, segs);
+    }
+
+    // ------------------------------------------------------------ XP바 스타일 속도계
+    /** 바 위치를 기본 기준 속도의 비율에 고정: 웅크리기/걷기 지점이 항상 같은 자리에 오도록 */
+    private static final double F_CROUCH = 1.30 / 5.61, F_WALK = 4.32 / 5.61, F_MAX = 9.60 / 5.61;
+    private static final int[] SPEED_FWD = { 0xFFFFFFFF, 0xFFFFAA00, 0xFFFFFF55, 0xFF55FF55, 0xFF55FFFF };
+    private static final int[] SPEED_BACK = { 0xFFFFFFFF, 0xFFFF5555, 0xFFAA55FF, 0xFFFF55FF, 0xFF5555FF };
+
+    /** 속도 → 막대 위치. 1.0 = 달리기(가득), 1.0 초과 = 달리기보다 빠름 */
+    private static double speedFill(double v, Indicator ind) {
+        double mag = Math.abs(v) / (ind.speedScalePct / 100.0);
+        double c = ind.speedCrouch / 100.0, w = ind.speedWalk / 100.0, s = ind.speedSprint / 100.0, m = ind.speedMax / 100.0;
+        if (mag < c) return F_CROUCH * mag / c;
+        if (mag < w) return F_CROUCH + (mag - c) / (w - c) * (F_WALK - F_CROUCH);
+        if (mag < s) return F_WALK + (mag - w) / (s - w) * (1 - F_WALK);
+        return 1 + (mag - s) / (m - s) * (F_MAX - 1);
+    }
+
+    /** 글자 색: 정지 흰색 → 웅크리기 → 걷기 → 달리기 → 최대 (뒤로 갈 때는 다른 계열) */
+    private static int speedColor(double v, Indicator ind) {
+        double mag = Math.abs(v) / (ind.speedScalePct / 100.0);
+        double[] stops = { 0, ind.speedCrouch / 100.0, ind.speedWalk / 100.0, ind.speedSprint / 100.0, ind.speedMax / 100.0 };
+        int[] cols = v >= 0 ? SPEED_FWD : SPEED_BACK;
+        if (mag >= stops[4]) return cols[4];
+        for (int k = 0; k < 4; k++) {
+            if (mag < stops[k + 1]) {
+                float t = (float) ((mag - stops[k]) / (stops[k + 1] - stops[k]));
+                return Gfx.mix(cols[k], cols[k + 1] & 0xFFFFFF, t);
+            }
+        }
+        return cols[4];
+    }
+
+    private static void renderSpeed(Indicator ind, long now, boolean editor) {
+        double v, acc;
+        if (editor) {
+            double t = now / 1e9;
+            v = 5.2 * Math.sin(t * 0.5) + 3.4 * Math.sin(t * 1.3 + 1);   // 앞/뒤/달리기 초과까지 오가는 미리보기
+            acc = 8 * Math.cos(t * 0.5);
+        } else {
+            v = Speedometer.speed; acc = Speedometer.accel;
+        }
+        double f = speedFill(v, ind);
+        float mainT = (float) Math.min(f, 1.0), overT = f > 1 ? (float) Math.min((f - 1) / (F_MAX - 1), 1.0) : 0f;
+        if (ind.speedSmooth) {
+            float dt = ind.shownNanos == 0 ? 1f : Math.min(0.25f, (now - ind.shownNanos) / 1e9f);
+            float k = 1f - (float) Math.exp(-dt / 0.05f);
+            ind.shownGauge += (mainT - ind.shownGauge) * k;
+            ind.shownOver += (overT - ind.shownOver) * k;
+        } else {
+            ind.shownGauge = mainT; ind.shownOver = overT;
+        }
+        ind.shownNanos = now;
+
+        float len = ind.length;
+        GL11.glPushMatrix();
+        GL11.glTranslatef(ind.barX(), ind.barY(), 0f);
+        drawBar(ind);
+        float main = Math.max(0f, Math.min(1f, ind.shownGauge)) * len;
+        if (main >= 0.5f) blockAxis(ind, 0, main, ap(ind, v >= 0 ? ind.dealtColor : ind.takenColor));
+        float over = Math.max(0f, Math.min(1f, ind.shownOver)) * 0.75f * len;   // 달리기보다 빠르면 끝쪽에 한 겹 더
+        if (over >= 0.5f) blockAxis(ind, len - over, len, ap(ind, ind.critColor));
+        if (ind.speedMarks) {                                                      // 웅크리기 / 걷기 지점 눈금
+            lineAxis(ind, (float) (F_CROUCH * len), ap(ind, 0x66FFFFFF));
+            lineAxis(ind, (float) (F_WALK * len), ap(ind, 0x66FFFFFF));
+        }
+        GL11.glPopMatrix();
+
+        java.util.List<Seg> segs = new java.util.ArrayList<Seg>();
+        if (ind.speedShowText) segs.add(new Seg(fmt(v, 2) + " bl/s", ap(ind, speedColor(v, ind))));
+        if (ind.speedShowAccel) segs.add(new Seg((acc >= 0 ? "+" : "") + fmt(acc, 1), ap(ind, 0xFFC8C8D8)));
+        drawModuleText(ind, segs);
     }
 
     /** 5x3 px 화살표: dir > 0 위, < 0 아래, 0 가로선 */

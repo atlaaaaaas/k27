@@ -48,8 +48,16 @@ public final class Mc {
 
     public static int hurtTime(LivingEntity e) { return e.hurtTime; }
 
+    public static boolean sprinting(Entity e) { return e.isSprinting(); }
+    public static boolean onGround(Entity e) { return e.onGround; }
+    /** 피격 모션 남은 틱. 풀 데미지 무적이 풀리는 순간(= 다시 풀 데미지를 받을 수 있는 순간)은 이 값이 0이 될 때 */
+    public static int hurt(Entity e) { return e instanceof LivingEntity ? ((LivingEntity) e).hurtTime : 0; }
+
     public static double x(Entity e) { return e.x; }
+    public static double y(Entity e) { return e.y; }
     public static double z(Entity e) { return e.z; }
+    public static float yaw(Entity e) { return e.yaw; }
+    public static float pitch(Entity e) { return e.pitch; }
     public static boolean alive(Entity e) { return e.isAlive(); }
 
     /** 두 엔티티 사이 3D 거리 (블록) */

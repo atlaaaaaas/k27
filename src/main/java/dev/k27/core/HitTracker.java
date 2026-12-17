@@ -87,7 +87,7 @@ public final class HitTracker {
     public static void onTick() {
         tick++;
         K27Config c = K27Mod.config;
-        if (c == null || !Mc.inWorld()) { pending.clear(); kbWait.clear(); lastHurt = 0; TradeTracker.reset(); SpacingTracker.reset(); return; }
+        if (c == null || !Mc.inWorld()) { pending.clear(); kbWait.clear(); lastHurt = 0; TradeTracker.reset(); SpacingTracker.reset(); SpeedTracker.onTick(); AdvisorTracker.onTick(); return; }
 
         // 받은 힛
         int h = Mc.hurtTime(Mc.player());
@@ -134,6 +134,8 @@ public final class HitTracker {
         }
 
         SpacingTracker.onTick();
+        SpeedTracker.onTick();
+        AdvisorTracker.onTick();
         TradeTracker.onTick(tick);
         if (!TradeTracker.inFight) SpacingTracker.reset();
     }

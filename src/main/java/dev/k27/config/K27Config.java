@@ -26,6 +26,10 @@ public class K27Config {
     public static final int MAX_LANES = 8;
     /** 트레이드 게이지를 한 번이라도 기본 추가했는지 (지운 뒤 다시 생기지 않게) */
     public boolean tradeGaugeAdded = false;
+    /** 속도계를 한 번이라도 기본 추가했는지 */
+    public boolean speedMeterAdded = false;
+    /** 어드바이저를 한 번이라도 기본 추가했는지 */
+    public boolean advisorAdded = false;
     /** 설정 마이그레이션 번호 (구버전 파일에는 없으므로 0) */
     public int configRev = 0;
     public static final int CURRENT_REV = 2;
@@ -56,6 +60,22 @@ public class K27Config {
                             if (i.kind == Indicator.Kind.TRADE && i.tradeKbPct == 30) i.tradeKbPct = 50;
                         }
                         c.configRev = CURRENT_REV;
+                        c.save();
+                    }
+                    // 어드바이저: 이전 설정에는 없으므로 한 번만 추가 (지우면 다시 생기지 않음)
+                    if (!c.advisorAdded) {
+                        boolean has = false;
+                        for (Indicator i : c.indicators) if (i.kind == Indicator.Kind.ADVISOR) has = true;
+                        if (!has && c.indicators.size() < MAX_LANES) c.indicators.add(newAdvisor());
+                        c.advisorAdded = true;
+                        c.save();
+                    }
+                    // 속도계: 이전 설정에는 없으므로 한 번만 추가 (지우면 다시 생기지 않음)
+                    if (!c.speedMeterAdded) {
+                        boolean has = false;
+                        for (Indicator i : c.indicators) if (i.kind == Indicator.Kind.SPEED) has = true;
+                        if (!has && c.indicators.size() < MAX_LANES) c.indicators.add(newSpeedMeter());
+                        c.speedMeterAdded = true;
                         c.save();
                     }
                     // 이전 버전 설정에는 트레이드 게이지가 없으므로 한 번만 추가
@@ -94,9 +114,38 @@ public class K27Config {
         c.indicators.add(dealt);
         c.indicators.add(taken);
         c.indicators.add(newGauge());
+        c.indicators.add(newSpeedMeter());
+        c.indicators.add(newAdvisor());
+        c.advisorAdded = true;
         c.tradeGaugeAdded = true;
+        c.speedMeterAdded = true;
         c.configRev = CURRENT_REV;
         return c;
+    }
+
+    /** 트레이드/힛 타이밍 어드바이저 기본값: 조준점 바로 아래. 바가 가운데에 오도록 x 를 글자 영역의 절반만큼 민다 */
+    public static Indicator newAdvisor() {
+        Indicator a = new Indicator();
+        a.kind = Indicator.Kind.ADVISOR;
+        a.name = "Advisor";
+        a.anchor = Indicator.Anchor.CENTER;
+        a.length = 120; a.thickness = 9;
+        a.x = a.textLen() / 2; a.y = 26;
+        a.idleHideSec = 3;
+        return a;
+    }
+
+    /**
+     * XP바 스타일 속도계 기본값: 바닐라 경험치바 자리(182x5, 핫바 바로 위)에 놓인다.
+     * 오른쪽에 글자 영역(64px)이 붙으므로 바가 가운데 오도록 x 를 (글자 영역 / 2)만큼 밀어준다.
+     */
+    public static Indicator newSpeedMeter() {
+        Indicator s = new Indicator();
+        s.kind = Indicator.Kind.SPEED;
+        s.name = "Speed";
+        s.anchor = Indicator.Anchor.BOTTOM_CENTER;
+        s.x = s.textLen() / 2; s.y = -24;
+        return s;
     }
 
     /** 트레이드 우세 게이지 기본값 */
